@@ -1,0 +1,20 @@
+/* PolyLingo 0.8 — chrome of the PDF preview page. The document itself brings its own styles. */
+.bar {
+  position: sticky; top: 0; z-index: 10; display: flex; gap: 1rem; align-items: center; justify-content: space-between;
+  padding: .6rem clamp(1rem, 4vw, 2.5rem); background: #0b0f1a; color: #e8ecf5; border-bottom: 1px solid #263049;
+  font: 500 14px/1.5 "Segoe UI", system-ui, "Noto Sans", Tahoma, sans-serif;
+}
+.bar p { margin: 0; }
+.bar button {
+  flex: none; height: 34px; padding: 0 1rem; border-radius: .55rem; border: 1px solid #2dd4bf; cursor: pointer;
+  background: #2dd4bf; color: #04211c; font: 700 14px "Segoe UI", system-ui, Tahoma, sans-serif;
+}
+.bar button:hover { background: #5eead4; }
+.bar button:focus-visible { outline: 2px solid #99f6e4; outline-offset: 2px; }
+.bar[hidden], .notice[hidden] { display: none; }
+.notice {
+  max-width: 36rem; margin: 4rem auto; padding: 1rem 1.25rem; border-radius: .8rem; text-align: center;
+  background: #151b2b; color: #e8ecf5; border: 1px solid #263049; font: 500 16px/1.6 "Segoe UI", system-ui, Tahoma, sans-serif;
+}
+body:has(.notice:not([hidden])) { background: #0e1320; }
+@media print { .bar, .notice { display: none !important; } }

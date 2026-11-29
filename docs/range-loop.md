@@ -1,5 +1,7 @@
 # PolyLingo — تكرار مقطع (Range Loop)
 
+> **ملاحظة (0.0.3):** الأزرار المذكورة هنا انتقلت من الشريط العلوي فوق الفيديو إلى قائمة PolyLingo في شريط المشغّل، انظر [player-menu.md](player-menu.md). اللقطات أدناه من الإصدار السابق.
+
 ![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES2023-F7DF1E?logo=javascript&logoColor=black)
 ![Node test runner](https://img.shields.io/badge/tests-node%3Atest-339933?logo=nodedotjs&logoColor=white)

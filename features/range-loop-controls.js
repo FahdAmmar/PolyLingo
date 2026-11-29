@@ -114,7 +114,7 @@
 .rl-btn {
   min-width: 34px; height: 34px; padding: 0 .35rem; display: inline-flex; gap: .3rem; align-items: center; justify-content: center;
   box-sizing: border-box; border-radius: .6rem; border: 1px solid rgba(255,255,255,.22); cursor: pointer; color: #fff;
-  background: rgba(12,14,22,.72); backdrop-filter: blur(8px); font: 700 13px system-ui, "Segoe UI", Tahoma, sans-serif;
+  background: rgba(18,21,32,.92); font: 700 13px system-ui, "Segoe UI", Tahoma, sans-serif;
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .rl-btn:hover { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
@@ -127,7 +127,7 @@
 .rl-pop {
   position: absolute; top: calc(100% + .45rem); inset-inline-end: 0; z-index: 60; box-sizing: border-box; width: 16rem;
   padding: .75rem; border-radius: .8rem; color: #fff;
-  background: rgba(12,14,22,.95); border: 1px solid rgba(255,255,255,.2); backdrop-filter: blur(10px);
+  background: rgba(12,14,22,.95); border: 1px solid rgba(255,255,255,.2);
   font: 500 13px system-ui, "Segoe UI", Tahoma, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,.45);
 }
 .rl-body { display: grid; gap: .55rem; }
@@ -390,7 +390,9 @@
        * @param {{markStart?:string,markEnd?:string,toggle?:string}|null} codes  KeyboardEvent.code per action; null hides hints
        */
       update(nextLanguage, state, codes) {
-        const key = [nextLanguage, state.start, state.end, state.active, codes ? 1 : 0].join('|');
+        // Hints show the codes that are really assigned (they are user-editable).
+        const hints = codes ? [codes.markStart, codes.markEnd, codes.toggle] : null;
+        const key = [nextLanguage, state.start, state.end, state.active, hints ? hints.join(',') : ''].join('|');
         const showCount = state.active && state.wraps > 0;
         count.hidden = !showCount;
         if (showCount) count.textContent = `${state.wraps}×`;
@@ -406,9 +408,9 @@
 
         element.setAttribute('aria-label', m.group);
         const labels = [
-          [markStart, describe(m.markStart, state.start === null ? '' : formatTime(state.start), codes && KEYS.markStart)],
-          [markEnd, describe(m.markEnd, state.end === null ? '' : formatTime(state.end), codes && KEYS.markEnd)],
-          [toggle, describe(m.toggle, rangeText, codes && KEYS.toggle)],
+          [markStart, describe(m.markStart, state.start === null ? '' : formatTime(state.start), hints && hints[0])],
+          [markEnd, describe(m.markEnd, state.end === null ? '' : formatTime(state.end), hints && hints[1])],
+          [toggle, describe(m.toggle, rangeText, hints && hints[2])],
           [edit, describe(m.edit, rangeText)],
         ];
         for (const [target, text] of labels) {
@@ -458,12 +460,19 @@
    */
   function bindRangeLoopKeys(options) {
     const doc = options.doc ?? document;
-    const actionByCode = new Map(Object.entries(KEYS).map(([action, code]) => [code, action]));
     doc.addEventListener(
       'keydown',
       (event) => {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-        const action = actionByCode.get(event.code);
+        // The map is read per key press so a shortcut changed in the menu applies at once (<= 8 entries).
+        const keys = options.getKeys ? options.getKeys() : KEYS;
+        let action = null;
+        for (const name of Object.keys(keys)) {
+          if (keys[name] === event.code) {
+            action = name;
+            break;
+          }
+        }
         if (!action) return;
         if (!options.enabled() || options.isTyping()) return;
         if (options.reserved && options.reserved().includes(event.code)) return;
@@ -486,5 +495,9 @@
     bindRangeLoopKeys,
     formatRange,
     rangeLoopText,
+    // Small DOM helpers shared with the other toolbar widgets (export control).
+    createIcon,
+    createNode: node,
+    stopKeys,
   };
 });

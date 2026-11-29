@@ -1,0 +1,195 @@
+'use strict';
+/**
+ * Service worker tests — the real service-worker.js runs inside a vm with a fake `chrome`,
+ * so the shipped file is what is tested. Run with:  node --test tests/
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const EXTENSION_ID = 'abcdefghijklmnopabcdefghijklmnop';
+const UUID = '11111111-2222-3333-4444-555555555555';
+const PREFIX = 'polylingo.export.';
+
+const validDoc = () => ({
+  title: 'Deutsch lernen',
+  videoId: 'dQw4w9WgXcQ',
+  mode: 'both',
+  showTimes: true,
+  uiLanguage: 'en',
+  exportedAt: '2026-11-28T10:00:00.000Z',
+  languages: { primary: 'de', secondary: 'ar' },
+  rows: [{ start: 1, primary: '  Guten   Tag ', secondary: 'نهارك سعيد' }],
+});
+
+const youtubeSender = (overrides = {}) => ({
+  id: EXTENSION_ID,
+  url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  tab: { id: 7, index: 3 },
+  ...overrides,
+});
+
+/** Data that crossed the vm boundary has a different Object.prototype; compare it as plain JSON. */
+const plain = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+
+/** Load service-worker.js with a recording fake of the extension APIs. */
+function loadWorker({ session = {}, failSet = null } = {}) {
+  const store = new Map(Object.entries(session));
+  const state = { created: [], tabMessages: [], listeners: { message: [], command: [], installed: [] } };
+  const chrome = {
+    runtime: {
+      id: EXTENSION_ID,
+      getURL: (file) => `chrome-extension://${EXTENSION_ID}/${file}`,
+      onInstalled: { addListener: (fn) => state.listeners.installed.push(fn) },
+      onMessage: { addListener: (fn) => state.listeners.message.push(fn) },
+    },
+    commands: { onCommand: { addListener: (fn) => state.listeners.command.push(fn) } },
+    storage: {
+      sync: { get: async () => ({}), set: async () => undefined },
+      session: {
+        get: async (keys) => {
+          if (keys === null) return Object.fromEntries(store);
+          const list = Array.isArray(keys) ? keys : [keys];
+          return Object.fromEntries(list.filter((key) => store.has(key)).map((key) => [key, store.get(key)]));
+        },
+        set: async (items) => {
+          if (failSet) throw failSet;
+          for (const [key, value] of Object.entries(items)) store.set(key, value);
+        },
+        remove: async (keys) => {
+          for (const key of Array.isArray(keys) ? keys : [keys]) store.delete(key);
+        },
+      },
+    },
+    tabs: {
+      create: async (options) => {
+        state.created.push(plain(options));
+      },
+      sendMessage: async (tabId, message) => {
+        state.tabMessages.push({ tabId, message: plain(message) });
+      },
+    },
+  };
+  const sandbox = { chrome, crypto: { randomUUID: () => UUID }, console, URL };
+  sandbox.importScripts = (...files) => {
+    for (const file of files) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), sandbox, { filename: file });
+  };
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'service-worker.js'), 'utf8'), sandbox, { filename: 'service-worker.js' });
+  state.store = store;
+  /** Send a runtime message; resolves with the response, or with 'no-response' when the worker declines it. */
+  state.send = (message, sender) =>
+    new Promise((resolve) => {
+      let answered = false;
+      const reply = (value) => {
+        answered = true;
+        resolve(plain(value));
+      };
+      const keepOpen = state.listeners.message[0](message, sender, reply);
+      if (keepOpen !== true && !answered) resolve('no-response');
+    });
+  return state;
+}
+
+test('the worker registers exactly one message listener and still forwards browser commands', async () => {
+  const worker = loadWorker();
+  assert.equal(worker.listeners.message.length, 1);
+  assert.equal(worker.listeners.command.length, 1);
+  worker.listeners.command[0]('next-scene', { id: 9 });
+  await Promise.resolve();
+  assert.deepEqual(worker.tabMessages, [{ tabId: 9, message: { type: 'polylingo/command', command: 'next-scene' } }]);
+});
+
+test('messages of other types are ignored (not claimed, no response)', async () => {
+  const worker = loadWorker();
+  for (const message of [{ type: 'polylingo/get-status' }, { type: 'other' }, {}, null, 'text', 42]) {
+    assert.equal(await worker.send(message, youtubeSender()), 'no-response');
+  }
+  assert.equal(worker.created.length, 0);
+});
+
+test('a valid request is stored as a normalised document and opens the preview next to the video tab', async () => {
+  const worker = loadWorker();
+  const response = await worker.send({ type: 'polylingo/export-pdf', doc: validDoc() }, youtubeSender());
+  assert.deepEqual(response, { ok: true });
+
+  const record = worker.store.get(PREFIX + UUID);
+  assert.ok(record, 'stored under the prefixed key');
+  assert.equal(record.doc.rows[0].primary, 'Guten Tag', 'the stored copy is the sanitised one');
+  assert.equal(typeof record.t, 'number');
+
+  assert.deepEqual(worker.created, [
+    { url: `chrome-extension://${EXTENSION_ID}/export/export.html#${UUID}`, openerTabId: 7, index: 4 },
+  ]);
+});
+
+test('senders that are not our content script on youtube.com are refused, nothing is stored or opened', async () => {
+  const worker = loadWorker();
+  const message = { type: 'polylingo/export-pdf', doc: validDoc() };
+  const senders = [
+    youtubeSender({ id: 'someotherextensionidsomeotherext' }),
+    youtubeSender({ tab: undefined }),
+    youtubeSender({ url: 'https://www.youtube.com.evil.example/watch' }),
+    youtubeSender({ url: 'http://www.youtube.com/watch?v=dQw4w9WgXcQ' }),
+    youtubeSender({ url: 'https://music.youtube.com/watch' }),
+    youtubeSender({ url: undefined }),
+    youtubeSender({ url: 'not a url' }),
+    undefined,
+  ];
+  for (const sender of senders) {
+    const response = await worker.send(message, sender);
+    assert.deepEqual(response, { ok: false, reason: 'forbidden' }, JSON.stringify(sender));
+  }
+  assert.equal(worker.created.length, 0);
+  assert.equal(worker.store.size, 0);
+});
+
+test('an invalid document is refused before anything is stored', async () => {
+  const worker = loadWorker();
+  const bad = [
+    undefined,
+    null,
+    'doc',
+    { ...validDoc(), mode: 'everything' },
+    { ...validDoc(), rows: [] },
+    { ...validDoc(), languages: { primary: 'de', secondary: '"><script>' } },
+  ];
+  for (const doc of bad) {
+    assert.deepEqual(await worker.send({ type: 'polylingo/export-pdf', doc }, youtubeSender()), { ok: false, reason: 'invalid' });
+  }
+  assert.equal(worker.created.length, 0);
+  assert.equal(worker.store.size, 0);
+});
+
+test('stale previews are swept on the next export; fresh ones and other keys are kept', async () => {
+  const now = Date.now();
+  const worker = loadWorker({
+    session: {
+      [`${PREFIX}old`]: { t: now - 31 * 60 * 1000, doc: {} },
+      [`${PREFIX}broken`]: { doc: {} },
+      [`${PREFIX}fresh`]: { t: now - 60 * 1000, doc: {} },
+      'unrelated.key': 'keep me',
+    },
+  });
+  await worker.send({ type: 'polylingo/export-pdf', doc: validDoc() }, youtubeSender());
+  assert.deepEqual([...worker.store.keys()].sort(), [`${PREFIX}${UUID}`, `${PREFIX}fresh`, 'unrelated.key'].sort());
+});
+
+test('storage quota errors are reported as too-large; other errors as failed; no tab is opened', async () => {
+  const quota = loadWorker({ failSet: new Error('QUOTA_BYTES quota exceeded') });
+  assert.deepEqual(await quota.send({ type: 'polylingo/export-pdf', doc: validDoc() }, youtubeSender()), { ok: false, reason: 'too-large' });
+  assert.equal(quota.created.length, 0);
+
+  const other = loadWorker({ failSet: new Error('disk on fire') });
+  assert.deepEqual(await other.send({ type: 'polylingo/export-pdf', doc: validDoc() }, youtubeSender()), { ok: false, reason: 'failed' });
+});
+
+test('a sender without a tab index still opens the preview (no index property)', async () => {
+  const worker = loadWorker();
+  await worker.send({ type: 'polylingo/export-pdf', doc: validDoc() }, youtubeSender({ tab: { id: 5 } }));
+  assert.deepEqual(worker.created, [{ url: `chrome-extension://${EXTENSION_ID}/export/export.html#${UUID}`, openerTabId: 5 }]);
+});

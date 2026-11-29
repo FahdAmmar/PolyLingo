@@ -5,3 +5,56 @@ chrome.commands.onCommand.addListener((command, tab) => {
   if (typeof tab?.id !== 'number') return;
   chrome.tabs.sendMessage(tab.id, { type: 'polylingo/command', command }).catch(() => {});
 });
+
+// [PolyLingo 0.8] Subtitle export to PDF.
+// The YouTube tab sends the export document. This worker checks who sent it, validates the document,
+// parks it in session storage (memory only, cleared when the browser closes) and opens the extension's
+// preview page, which prints it. The preview page deletes the record as soon as it has read it, and
+// anything left behind is swept on the next export. The same validator runs on both sides of the message.
+importScripts('features/scene-timeline.js', 'features/export-doc.js');
+
+const EXPORT_KEY_PREFIX = 'polylingo.export.';
+const EXPORT_TTL_MS = 30 * 60 * 1000;
+const EXPORT_SENDER_ORIGIN = 'https://www.youtube.com';
+
+/** Only this extension's own content script, running in a YouTube tab, may ask for a preview. */
+function isExportSender(sender) {
+  if (!sender || sender.id !== chrome.runtime.id || !sender.tab) return false;
+  try {
+    return new URL(sender.url ?? '').origin === EXPORT_SENDER_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+async function dropStaleExports(now) {
+  const all = await chrome.storage.session.get(null);
+  const stale = Object.keys(all).filter(
+    (key) => key.startsWith(EXPORT_KEY_PREFIX) && !(now - (all[key]?.t ?? 0) < EXPORT_TTL_MS),
+  );
+  if (stale.length > 0) await chrome.storage.session.remove(stale);
+}
+
+async function openExportPreview(message, sender) {
+  if (!isExportSender(sender)) return { ok: false, reason: 'forbidden' };
+  const doc = self.PolyLingoFeatures.sanitizeExportDoc(message.doc);
+  if (!doc) return { ok: false, reason: 'invalid' };
+  const now = Date.now();
+  const key = crypto.randomUUID();
+  try {
+    await dropStaleExports(now);
+    await chrome.storage.session.set({ [EXPORT_KEY_PREFIX + key]: { t: now, doc } });
+  } catch (error) {
+    return { ok: false, reason: /quota/i.test(String(error?.message ?? error)) ? 'too-large' : 'failed' };
+  }
+  const tab = { url: `${chrome.runtime.getURL('export/export.html')}#${key}`, openerTabId: sender.tab.id };
+  if (typeof sender.tab.index === 'number') tab.index = sender.tab.index + 1;
+  await chrome.tabs.create(tab);
+  return { ok: true };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (typeof message !== 'object' || message === null || message.type !== 'polylingo/export-pdf') return false;
+  openExportPreview(message, sender).then(sendResponse, () => sendResponse({ ok: false, reason: 'failed' }));
+  return true;
+});

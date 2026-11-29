@@ -44,7 +44,7 @@
 .sc-btn {
   width: 34px; height: 34px; padding: 0; display: inline-grid; place-items: center;
   border-radius: .6rem; border: 1px solid rgba(255,255,255,.22); cursor: pointer; color: #fff;
-  background: rgba(12,14,22,.72); backdrop-filter: blur(8px);
+  background: rgba(18,21,32,.92);
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 .sc-btn:hover { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }

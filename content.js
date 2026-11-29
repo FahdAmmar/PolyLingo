@@ -15,7 +15,15 @@
     !PL.getTrackCache ||
     !PL.RangeLoop ||
     !PL.createRangeLoopControl ||
-    !PL.bindRangeLoopKeys
+    !PL.bindRangeLoopKeys ||
+    !PL.createExportControl ||
+    !PL.createExportDoc ||
+    !PL.renderExportHtml ||
+    !PL.PlayerButton ||
+    !PL.createPlayerMenu ||
+    !PL.createLoopBadge ||
+    !PL.loadHotkeys ||
+    !PL.validateHotkeyAssignment
   ) {
     console.error(
       `[PolyLingo] feature modules are missing; content script not started`,
@@ -995,19 +1003,6 @@
   left: calc(var(--pl-split, 42%) + (100% - var(--pl-split, 42%)) / 2) !important;
   width: calc((100% - var(--pl-split, 42%)) * .96) !important; max-width: calc((100% - var(--pl-split, 42%)) * .96) !important;
 }
-.toolbar {
-  position: absolute; top: 1rem; inset-inline-end: 1rem; z-index: 50; pointer-events: auto;
-  display: flex; align-items: center; gap: .45rem; transition: opacity 160ms ease;
-}
-:host-context(.html5-video-player.ytp-autohide) .toolbar { opacity: 0; pointer-events: none; }
-:host([data-focus]) .toolbar { display: none; }
-.focus-button, .reset-button {
-  border: 1px solid rgba(255,255,255,.3); border-radius: .55rem; padding: .45rem .7rem; cursor: pointer;
-  color: #fff; background: rgba(0,0,0,.65); font: 600 13px system-ui, sans-serif; height: 34px; box-sizing: border-box;
-}
-.reset-button { padding: .3rem .55rem; }
-.focus-button:hover, .reset-button:hover { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
-.focus-button:focus-visible, .reset-button:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
 .line {
   display: none; box-sizing: border-box; max-width: 100%; margin: 0; padding: 0.12em 0.5em;
   border-radius: 0.28em; white-space: pre-line; overflow-wrap: anywhere;
@@ -1020,7 +1015,7 @@
 }
 .line[data-visible] { display: block; opacity: 1; transform: none; }
 @starting-style { .line[data-visible] { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .line { transition: none; transform: none; } .toolbar { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .line { transition: none; transform: none; } }
 [data-lookup] .line { pointer-events: auto; }
 [data-lookup] .w { cursor: pointer; border-radius: 0.2em; }
 [data-lookup] .w:hover { background: rgba(45, 212, 191, 0.35); }
@@ -1035,13 +1030,15 @@ ${PL.READING_PANEL_CSS}
 ${PL.SUBTITLE_DRAGGER_CSS}
 ${PL.FOCUS_DOCK_CSS}
 ${PL.RANGE_LOOP_CSS}
+${PL.EXPORT_CSS}
+${PL.PLAYER_MENU_CSS}
 /* [PolyLingo 0.6] display modes, side, lite mode, dock offsets */
 :host([data-view="primary"]) .slot[data-line="secondary"] .line,
 :host([data-view="secondary"]) .slot[data-line="primary"] .line { display: none !important; }
 :host([data-view="recall"]) .line { pointer-events: auto; }
 :host([data-view="recall"][data-recall-hides="secondary"]) .slot[data-line="secondary"] .line:not([data-revealed]),
 :host([data-view="recall"][data-recall-hides="primary"]) .slot[data-line="primary"] .line:not([data-revealed]) { filter: blur(7px); cursor: pointer; }
-:host([data-lite]) .line, :host([data-lite]) .toolbar { transition: none !important; }
+:host([data-lite]) .line, :host([data-lite]) .fab { transition: none !important; }
 :host([data-focus]) .lines { bottom: calc(var(--pl-vb, 0px) + 5%) !important; }
 :host([data-focus][data-side="right"]) .lines { left: calc((100% - var(--pl-split, 42%)) / 2) !important; }
 :host([data-focus]) .float { inset: 0 0 var(--pl-dock-h, 0px) var(--pl-split, 42%); }
@@ -1099,13 +1096,25 @@ ${PL.RANGE_LOOP_CSS}
       secondarySlot;
       primaryLine;
       secondaryLine;
-      toolbar;
+      // [PolyLingo 0.9] player-bar button + menu; the on-video toolbar is gone
+      menu;
+      playerButton;
+      fab;
+      badge;
+      localKeys = {};
+      assignHandler = null;
+      resetKeyHandler = null;
       sceneButtons;
       rangeControl;
+      // [PolyLingo 0.8] subtitle export widget
+      exportControl;
+      exportHandler = null;
+      exportInfo = {
+        primary: { code: ``, ready: !1 },
+        secondary: { code: ``, ready: !1 },
+      };
       rangeHandler = null;
       rangeState = { start: null, end: null, active: !1, wraps: 0 };
-      resetButton;
-      focusButton;
       panel;
       dragger;
       toastEl;
@@ -1234,33 +1243,68 @@ ${PL.RANGE_LOOP_CSS}
           legacyCodes: () => this.legacyCodesGetter?.() ?? [],
         });
 
-        this.toolbar = n.createElement(`div`);
-        this.toolbar.className = `toolbar`;
-        this.sceneButtons = PL.createSceneButtons(n, {
-          onAction: (action) => this.actionHandler?.(action),
+        // [PolyLingo 0.9] One button in YouTube's player bar opens this menu; nothing else sits on the video
+        // except a loop badge while a range loop runs. The menu builds its content on first open.
+        this.menu = PL.createPlayerMenu(n, {
+          actions: PL.HOTKEY_ACTIONS,
+          createScene: () =>
+            PL.createSceneButtons(n, {
+              onAction: (action) => this.actionHandler?.(action),
+            }),
+          // [PolyLingo 0.7] Range loop: A / B marks, on-off, exact times.
+          createRange: () =>
+            PL.createRangeLoopControl(n, {
+              onAction: (action, payload) =>
+                this.rangeHandler?.(action, payload),
+              getNow: () => this.findVideo()?.currentTime ?? 0,
+            }),
+          // [PolyLingo 0.8] Export the subtitles as HTML or PDF.
+          createExport: () =>
+            PL.createExportControl(n, {
+              onAction: (request) =>
+                this.exportHandler?.(request) ?? {
+                  ok: !1,
+                  reason: `unavailable`,
+                },
+            }),
+          onFocus: () => this.toggleFocus(),
+          onReset: () => this.onResetLayout(),
+          onAssign: (id, code) =>
+            this.assignHandler?.(id, code) ?? { ok: !1, reason: `unavailable` },
+          onResetKey: (id) =>
+            this.resetKeyHandler?.(id) ?? { ok: !1, reason: `unavailable` },
+          onOpenChange: (open) => {
+            this.playerButton?.setExpanded(open);
+            this.fab.setAttribute(`aria-expanded`, String(open));
+          },
+          focusToggle: () => this.focusToggleControl(),
         });
-        // [PolyLingo 0.7] Range loop: A / B marks, on-off, exact times.
-        this.rangeControl = PL.createRangeLoopControl(n, {
-          onAction: (action, payload) => this.rangeHandler?.(action, payload),
-          getNow: () => this.findVideo()?.currentTime ?? 0,
+        // The overlay keeps talking to these three; they are lazy proxies owned by the menu.
+        this.sceneButtons = this.menu.scene;
+        this.rangeControl = this.menu.range;
+        this.exportControl = this.menu.exportControl;
+        this.badge = PL.createLoopBadge(n, {
+          formatRange: PL.formatRange,
+          onStop: () => this.rangeHandler?.(`toggle`),
         });
-        this.resetButton = n.createElement(`button`);
-        this.resetButton.className = `reset-button`;
-        this.resetButton.type = `button`;
-        this.resetButton.textContent = `⟲`;
-        this.resetButton.hidden = !0;
-        this.focusButton = n.createElement(`button`);
-        this.focusButton.className = `focus-button`;
-        this.focusButton.type = `button`;
-        this.focusButton.textContent = this.focusLabels.en.enter;
-        this.focusButton.setAttribute(`aria-label`, this.focusLabels.en.enter);
-        this.focusButton.title = `Ctrl+Shift+F`;
-        this.toolbar.append(
-          this.rangeControl.element,
-          this.sceneButtons.element,
-          this.resetButton,
-          this.focusButton,
-        );
+        // Fallback when YouTube's control bar can't be found: one small button, shown only then.
+        this.fab = n.createElement(`button`);
+        this.fab.className = `fab`;
+        this.fab.type = `button`;
+        this.fab.hidden = !0;
+        this.fab.dataset.pl = `menu-toggle`;
+        this.fab.setAttribute(`aria-haspopup`, `dialog`);
+        this.fab.setAttribute(`aria-expanded`, `false`);
+        this.fab.append(PL.createPlayerGlyph(n));
+        this.fab.addEventListener(`click`, (e) => {
+          e.stopPropagation();
+          e.detail > 0 && this.fab.blur();
+          this.toggleMenu({ keyboard: e.detail === 0 });
+        });
+        this.playerButton = new PL.PlayerButton(t, {
+          onToggle: (e) => this.toggleMenu({ keyboard: e.detail === 0 }),
+          onMountChange: (mounted) => this.onPlayerButtonMount(mounted),
+        });
         this.toastEl = n.createElement(`div`);
         this.toastEl.className = `toast`;
         this.toastEl.setAttribute(`role`, `status`);
@@ -1273,7 +1317,9 @@ ${PL.RANGE_LOOP_CSS}
           this.floatLayer,
           this.panel.element,
           this.dock.element,
-          this.toolbar,
+          this.fab,
+          this.badge.element,
+          this.menu.element,
           this.toastEl,
         );
         // A button that keeps focus after a mouse click would swallow Space (YouTube's play/pause).
@@ -1290,14 +1336,13 @@ ${PL.RANGE_LOOP_CSS}
           layer.addEventListener(`click`, this.onLineClick);
           layer.addEventListener(`dblclick`, this.onLineDoubleClick);
         }
-        this.focusButton.addEventListener(`click`, this.toggleFocus);
-        this.resetButton.addEventListener(`click`, this.onResetLayout);
         n.addEventListener(`fullscreenchange`, this.onFullscreenChange);
         n.addEventListener(`keydown`, this.onFocusShortcut, { capture: !0 });
         e.ensureNativeStyle(n);
         e.ensureFocusStyle(n);
         t.appendChild(this.host);
         t.setAttribute(J, ``);
+        this.playerButton.start();
         this.resizeObserver =
           typeof ResizeObserver > `u`
             ? null
@@ -1357,19 +1402,37 @@ ${PL.RANGE_LOOP_CSS}
       applyLabels() {
         const t = this.focusLabels[this.uiLang];
         const text = this.focus ? t.exit : t.enter;
-        this.focusButton.textContent = text;
-        this.focusButton.setAttribute(`aria-label`, text);
-        this.resetButton.title = t.reset;
-        this.resetButton.setAttribute(`aria-label`, t.reset);
-        const codes = this.settings?.learning.shortcuts
-          ? this.settings.learning.shortcutCodes
-          : null;
+        const shortcuts = this.settings?.learning.shortcuts === !0;
+        const codes = shortcuts ? this.settings.learning.shortcutCodes : null;
+        const local = shortcuts ? this.localKeys : null;
+        const key = (id) => (local?.[id] ? PL.codeLabel(local[id]) : ``);
+        const focusKey = key(`focus`);
+        this.menu.setLanguage(this.uiLang);
+        this.menu.setFocus({
+          label: text,
+          title: `${text} (Ctrl+Shift+F${focusKey ? ` / ${focusKey}` : ``})`,
+          active: this.focus,
+        });
+        this.menu.setReset({ label: t.reset, visible: this.dragger.hasMoved() });
+        this.menu.setKeys({
+          codes: {
+            previous: this.settings?.learning.shortcutCodes.previous ?? null,
+            replay: this.settings?.learning.shortcutCodes.replay ?? null,
+            next: this.settings?.learning.shortcutCodes.next ?? null,
+            ...this.localKeys,
+          },
+          enabled: shortcuts,
+        });
+        const toggleLabel = key(`menu`)
+          ? `${this.menu.label()} (${key(`menu`)})`
+          : this.menu.label();
+        this.playerButton.setLabel(toggleLabel);
+        this.fab.title = toggleLabel;
+        this.fab.setAttribute(`aria-label`, toggleLabel);
         this.sceneButtons.update(this.uiLang, codes);
-        this.rangeControl.update(
-          this.uiLang,
-          this.rangeState,
-          codes ? PL.RANGE_LOOP_KEYS : null,
-        );
+        this.rangeControl.update(this.uiLang, this.rangeState, local);
+        this.badge.update(this.uiLang, this.rangeState);
+        this.exportControl.update(this.uiLang, this.exportInfo);
         this.panel.applyLabels(this.uiLang, codes);
         this.dragger.applyLabels(this.uiLang);
         this.dock.applyLabels(this.uiLang, codes, {
@@ -1409,10 +1472,18 @@ ${PL.RANGE_LOOP_CSS}
       }
       setRangeLoopState(state) {
         this.rangeState = state;
-        const codes = this.settings?.learning.shortcuts
-          ? PL.RANGE_LOOP_KEYS
-          : null;
+        const codes = this.settings?.learning.shortcuts ? this.localKeys : null;
         this.rangeControl.update(this.uiLang, state, codes);
+        this.badge.update(this.uiLang, state);
+      }
+      // ---- [PolyLingo 0.8] subtitle export ----------------------------------
+      setExportActionHandler(handler) {
+        this.exportHandler = handler;
+      }
+      /** @param {{primary:{code:string,ready:boolean}, secondary:{code:string,ready:boolean}}} info */
+      setExportInfo(info) {
+        this.exportInfo = info;
+        this.exportControl.update(this.uiLang, info);
       }
       setScenes(e) {
         this.panel.setTimeline(e);
@@ -1472,7 +1543,12 @@ ${PL.RANGE_LOOP_CSS}
         return panelDid;
       }
       isTyping() {
-        return this.dock.isTyping() || this.rangeControl.isTyping();
+        return (
+          this.dock.isTyping() ||
+          this.rangeControl.isTyping() ||
+          this.exportControl.isTyping() ||
+          this.menu.isCapturing()
+        );
       }
       focusSearch() {
         this.focus && this.dock.focusSearch();
@@ -1706,11 +1782,40 @@ ${PL.RANGE_LOOP_CSS}
         }
       }
       syncResetButton() {
-        this.resetButton.hidden = !this.dragger.hasMoved();
+        this.menu.setReset({
+          label: this.focusLabels[this.uiLang].reset,
+          visible: this.dragger.hasMoved(),
+        });
       }
       onResetLayout = () => {
         this.dragger.resetAll();
       };
+      // ---- [PolyLingo 0.9] player-bar menu --------------------------------------
+      toggleMenu = (settings) => {
+        this.focus || this.menu.toggle(settings);
+      };
+      openExportPanel() {
+        this.focus || this.menu.openExport({ keyboard: !0 });
+      }
+      onPlayerButtonMount(mounted) {
+        this.fab.hidden = mounted;
+        this.menu.setAnchor(mounted ? `native` : `fab`);
+      }
+      focusToggleControl() {
+        const control = this.playerButton.mounted
+          ? this.playerButton.button
+          : this.fab;
+        control.focus?.({ preventScroll: !0 });
+      }
+      setHotkeyHandlers(assign, reset) {
+        this.assignHandler = assign;
+        this.resetKeyHandler = reset;
+      }
+      /** @param {Record<string,string|null>} local  assigned codes of the range / menu actions */
+      setHotkeys(local) {
+        this.localKeys = local;
+        this.applyLabels();
+      }
       // ---- focus mode ------------------------------------------------------
       toggleFocus = () => {
         this.setFocus(!this.focus);
@@ -1750,6 +1855,7 @@ ${PL.RANGE_LOOP_CSS}
       };
       setFocus(e) {
         this.focus = e;
+        e && this.menu.close();
         this.host.toggleAttribute(`data-focus`, e);
         this.container.toggleAttribute(`data-polylingo-focus`, e);
         if (e) {
@@ -1888,8 +1994,9 @@ ${PL.RANGE_LOOP_CSS}
         this.dragger.destroy();
         this.dock.destroy();
         this.panel.destroy();
-        this.sceneButtons.destroy();
-        this.rangeControl.destroy();
+        this.playerButton.destroy();
+        this.badge.destroy();
+        this.menu.destroy();
         this.card?.close();
         this.resizeObserver?.disconnect();
         this.host.remove();
@@ -2620,6 +2727,10 @@ ${PL.RANGE_LOOP_CSS}
     retryTimer;
     prefs = PL.defaultFocusPrefs();
     prefsTimer;
+    // [PolyLingo 0.9] user-assignable shortcuts (range loop + menu actions)
+    hotkeys = PL.defaultHotkeys();
+    unwatchHotkeys = null;
+    sceneSaveChain = Promise.resolve();
     autoPause = null;
     rangeLoop = null;
     savedSerial = 0;
@@ -2629,6 +2740,7 @@ ${PL.RANGE_LOOP_CSS}
       ((this.settings = await le()),
         (this.layout = await PL.loadLayout()),
         (this.prefs = await PL.loadFocusPrefs()),
+        (this.hotkeys = await PL.loadHotkeys()),
         this.applyCachePref(),
         (this.primary = Q(this.settings.primaryLanguage)),
         (this.secondary = Q(this.settings.secondaryLanguage)),
@@ -2641,6 +2753,9 @@ ${PL.RANGE_LOOP_CSS}
         (this.unwatchPrefs = PL.watchFocusPrefs((e) => {
           this.onPrefsChanged(e);
         })),
+        (this.unwatchHotkeys = PL.watchHotkeys((e) => {
+          this.onHotkeysChanged(e);
+        })),
         document.addEventListener(`visibilitychange`, this.onVisibility),
         this.bridge.start(),
         chrome.runtime.onMessage.addListener(this.onRuntimeMessage),
@@ -2652,6 +2767,7 @@ ${PL.RANGE_LOOP_CSS}
         this.unwatchSettings?.(),
         this.unwatchLayout?.(),
         this.unwatchPrefs?.(),
+        this.unwatchHotkeys?.(),
         document.removeEventListener(`visibilitychange`, this.onVisibility),
         clearTimeout(this.prefsTimer),
         clearTimeout(this.layoutTimer),
@@ -2782,6 +2898,14 @@ ${PL.RANGE_LOOP_CSS}
         r.setRangeActionHandler((action, payload) =>
           this.onRangeAction(action, payload),
         ),
+        // [PolyLingo 0.8] Export the subtitles (HTML download or PDF preview).
+        r.setExportActionHandler((request) => this.onExportAction(request)),
+        // [PolyLingo 0.9] Shortcuts assigned from the player menu.
+        r.setHotkeyHandlers(
+          (id, code) => this.assignHotkey(id, code),
+          (id) => this.resetHotkey(id),
+        ),
+        r.setHotkeys(this.hotkeys.codes),
         // [PolyLingo 0.5] scene times are already video time (offset applied).
         r.setReadingSeek((e) => {
           n.video.currentTime = Math.max(0, e);
@@ -2870,6 +2994,11 @@ ${PL.RANGE_LOOP_CSS}
       // Scene ids may change with new tracks/offsets, so a running loop is dropped.
       this.practice?.reset();
       overlay.setScenes(this.timeline);
+      // [PolyLingo 0.8] Which languages the export panel may offer.
+      overlay.setExportInfo({
+        primary: { code: this.primary.language, ready: this.primary.loaded !== null },
+        secondary: { code: this.secondary.language, ready: this.secondary.loaded !== null },
+      });
       this.publishCurrentScene();
     }
     /** Resolve the scene for the cues on screen and tell panel + practice engine. */
@@ -3017,8 +3146,10 @@ ${PL.RANGE_LOOP_CSS}
         onClearCache: async () => {
           await PL.getTrackCache()?.clear();
         },
-        legacyCodes: () =>
-          Object.values(this.settings?.learning.shortcutCodes ?? {}),
+        legacyCodes: () => [
+          ...Object.values(this.settings?.learning.shortcutCodes ?? {}),
+          ...Object.values(PL.activeHotkeyCodes(this.hotkeys)),
+        ],
         onOpen: () => {
           this.overlay?.dock.setLoop(this.practice?.looping === !0);
           this.refreshSaved();
@@ -3058,6 +3189,78 @@ ${PL.RANGE_LOOP_CSS}
           !document.hidden &&
           this.rangeLoop?.active !== !0,
       );
+    }
+    // ---- [PolyLingo 0.8] subtitle export ---------------------------------------
+    /**
+     * Build the export document for the viewer's choice and deliver it.
+     * `html` downloads straight away; `pdf` asks the service worker to open the print preview.
+     * @param {{format:string, mode:string, showTimes:boolean}} request  (comes from our own widget, still validated)
+     * @returns {Promise<{ok:boolean, reason?:string}>}
+     */
+    async onExportAction(request) {
+      const overlay = this.overlay,
+        timeline = this.timeline;
+      if (!overlay || !timeline || !this.videoId) return { ok: !1, reason: `notReady` };
+      if (!PL.EXPORT_FORMATS.includes(request?.format) || !PL.EXPORT_MODES.includes(request?.mode))
+        return { ok: !1, reason: `invalid` };
+      const uiLanguage = w(this.settings.uiLanguage, navigator.language),
+        primary = this.primary.loaded,
+        secondary = this.secondary.loaded,
+        mode = request.mode;
+      // The panel only offers loaded languages, but the state may have changed since it was drawn.
+      if ((mode !== `secondary` && !primary) || (mode !== `primary` && !secondary))
+        return { ok: !1, reason: `notLoaded` };
+      const rows = PL.buildExportRows({
+        mode,
+        scenes: timeline.scenes,
+        primary: primary && {
+          cues: primary.index.cues,
+          offset: this.settings.timing.primaryOffsetMs / 1e3,
+        },
+        secondary: secondary && {
+          cues: secondary.index.cues,
+          offset: this.settings.timing.secondaryOffsetMs / 1e3,
+        },
+      });
+      const doc = PL.createExportDoc({
+        title: document.title,
+        videoId: this.videoId,
+        mode,
+        showTimes: request.showTimes !== !1,
+        uiLanguage,
+        languages: { primary: this.primary.language, secondary: this.secondary.language },
+        rows,
+      });
+      // No rows is "nothing to export"; rows that the validator refused are over the size limits.
+      if (!doc) return { ok: !1, reason: rows.length === 0 ? `empty` : `tooLong` };
+      const say = (key) => overlay.toast(PL.exportText(uiLanguage, key));
+      if (request.format === `html`) {
+        try {
+          PL.downloadTextFile(
+            document,
+            PL.buildExportFileName(doc, `html`),
+            PL.renderExportHtml(doc),
+            `text/html`,
+          );
+        } catch (error) {
+          console.error(`[PolyLingo] HTML export failed`, error);
+          return { ok: !1, reason: `failed` };
+        }
+        say(`htmlSaved`);
+        return { ok: !0 };
+      }
+      let response;
+      try {
+        response = await chrome.runtime.sendMessage({ type: `polylingo/export-pdf`, doc });
+      } catch (error) {
+        // Typically "Extension context invalidated" after the extension was reloaded.
+        console.error(`[PolyLingo] PDF export failed`, error);
+        return { ok: !1, reason: `failed` };
+      }
+      if (response?.ok !== !0)
+        return { ok: !1, reason: response?.reason === `too-large` ? `tooLarge` : `failed` };
+      say(`pdfOpened`);
+      return { ok: !0 };
     }
     // ---- [PolyLingo 0.7] range loop -------------------------------------------
     /** What the A / B marks capture: the edge of the scene on screen, else the exact playback time. */
@@ -3146,6 +3349,8 @@ ${PL.RANGE_LOOP_CSS}
         signal: this.keys.signal,
         enabled: () => this.settings.enabled && this.settings.learning.shortcuts,
         isTyping: () => this.overlay?.isTyping() ?? !1,
+        // [PolyLingo 0.9] The codes the viewer assigned (an unassigned action is simply absent).
+        getKeys: () => PL.activeHotkeyCodes(this.hotkeys),
         // A code the viewer assigned to another PolyLingo action keeps that meaning.
         reserved: () => [
           ...Object.values(this.settings.learning.shortcutCodes),
@@ -3155,8 +3360,92 @@ ${PL.RANGE_LOOP_CSS}
           markStart: () => void this.onRangeAction(`markStart`),
           markEnd: () => void this.onRangeAction(`markEnd`),
           toggle: () => void this.onRangeAction(`toggle`),
+          clear: () => void this.onRangeAction(`clear`),
+          exportPanel: () => this.overlay?.openExportPanel(),
+          focus: () => this.overlay?.toggleFocus(),
+          resetLayout: () => this.overlay?.onResetLayout(),
+          menu: () => this.overlay?.toggleMenu({ keyboard: !0 }),
         },
       });
+    }
+    // ---- [PolyLingo 0.9] assignable shortcuts ------------------------------------
+    hotkeyContext() {
+      return {
+        scene: this.settings.learning.shortcutCodes,
+        focusKeys: this.prefs.keys,
+        hotkeys: this.hotkeys,
+      };
+    }
+    onHotkeysChanged(hotkeys) {
+      this.hotkeys = hotkeys;
+      this.overlay?.setHotkeys(hotkeys.codes);
+    }
+    /** Player menu -> set one shortcut (`null` clears it). Validated here, applied at once, then persisted. */
+    assignHotkey(id, code) {
+      const action = PL.HOTKEY_ACTIONS.find((item) => item.id === id);
+      if (!action) return { ok: !1, reason: `invalid` };
+      // A scene key can't be empty (the settings need a code): clearing one restores its default.
+      if (code === null) {
+        return action.store === `settings`
+          ? this.resetHotkey(id)
+          : this.commitHotkey(action, null);
+      }
+      const verdict = PL.validateHotkeyAssignment(id, code, this.hotkeyContext());
+      return verdict.ok ? this.commitHotkey(action, code) : verdict;
+    }
+    resetHotkey(id) {
+      const action = PL.HOTKEY_ACTIONS.find((item) => item.id === id);
+      if (!action) return { ok: !1, reason: `invalid` };
+      if (action.def !== null) {
+        const verdict = PL.validateHotkeyAssignment(
+          id,
+          action.def,
+          this.hotkeyContext(),
+        );
+        if (!verdict.ok) return verdict;
+      }
+      return this.commitHotkey(action, action.def);
+    }
+    commitHotkey(action, code) {
+      if (action.store === `settings`) {
+        // One source of truth: the settings object, which the options page edits too.
+        const learning = this.settings.learning;
+        this.settings = {
+          ...this.settings,
+          learning: {
+            ...learning,
+            shortcutCodes: { ...learning.shortcutCodes, [action.id]: code },
+          },
+        };
+        // Serialised: each write reads the stored settings first, so two must never interleave.
+        this.sceneSaveChain = this.sceneSaveChain.then(() =>
+          this.saveSceneCode(action.id, code),
+        );
+        this.unbindKeys();
+        this.syncKeys();
+      } else {
+        this.hotkeys = PL.sanitizeHotkeys({
+          codes: { ...this.hotkeys.codes, [action.id]: code },
+        });
+        void PL.saveHotkeys(this.hotkeys);
+      }
+      this.overlay?.setHotkeys(this.hotkeys.codes);
+      return { ok: !0 };
+    }
+    async saveSceneCode(id, code) {
+      try {
+        const current = await le();
+        const next = S({
+          ...current,
+          learning: {
+            ...current.learning,
+            shortcutCodes: { ...current.learning.shortcutCodes, [id]: code },
+          },
+        });
+        await chrome.storage.sync.set({ [C]: next });
+      } catch (error) {
+        console.error(`[PolyLingo] failed to save the scene shortcut`, error);
+      }
     }
     bindFocusKeys() {
       PL.bindFocusKeys({
@@ -3329,6 +3618,8 @@ ${PL.RANGE_LOOP_CSS}
             e.timing.secondaryOffsetMs,
           ),
           this.rebuildScenes(),
+          JSON.stringify(t.learning.shortcutCodes) !==
+            JSON.stringify(e.learning.shortcutCodes) && this.unbindKeys(),
           this.syncKeys(),
           this.syncLookup());
     }
