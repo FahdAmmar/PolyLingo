@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "PolyLingo",
-  "description": "Dual subtitles for language learning on YouTube. Draggable subtitles, Focus reading with built-in player controls, scene navigation and range looping. Light, private, no tracking.",
-  "version": "0.0.4",
+  "description": "Dual subtitles for language learning on YouTube: word card, spaced-repetition review, dictation. Private, no account.",
+  "version": "0.1.0",
   "minimum_chrome_version": "117",
   "icons": {
     "16": "icons/icon16.png",
@@ -26,7 +26,8 @@
     "service_worker": "service-worker.js"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "unlimitedStorage"
   ],
   "commands": {
     "toggle-focus-reading": {
@@ -83,11 +84,16 @@
         "features/transcript-search.js",
         "features/auto-pause.js",
         "features/track-cache.js",
+        "features/extras-store.js",
+        "features/stats.js",
+        "features/lookup-service.js",
+        "features/channel-pairs.js",
         "features/focus-dock.js",
         "features/reading-panel.js",
         "features/subtitle-dragger.js",
         "features/player-button.js",
         "features/player-menu.js",
+        "features/boot-extras.js",
         "content.js"
       ],
       "run_at": "document_idle"
@@ -95,5 +101,8 @@
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
-  }
+  },
+  "optional_host_permissions": [
+    "https://*.wiktionary.org/*"
+  ]
 }

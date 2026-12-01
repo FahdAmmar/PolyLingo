@@ -36,10 +36,11 @@ const youtubeSender = (overrides = {}) => ({
 const plain = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 /** Load service-worker.js with a recording fake of the extension APIs. */
-function loadWorker({ session = {}, failSet = null } = {}) {
+function loadWorker({ session = {}, failSet = null, permission = false, fetchImpl = null } = {}) {
   const store = new Map(Object.entries(session));
   const state = { created: [], tabMessages: [], listeners: { message: [], command: [], installed: [] } };
   const chrome = {
+    permissions: { contains: async () => permission },
     runtime: {
       id: EXTENSION_ID,
       getURL: (file) => `chrome-extension://${EXTENSION_ID}/${file}`,
@@ -73,7 +74,9 @@ function loadWorker({ session = {}, failSet = null } = {}) {
       },
     },
   };
-  const sandbox = { chrome, crypto: { randomUUID: () => UUID }, console, URL };
+  state.fetched = [];
+  const fetchFake = fetchImpl ?? (async (url) => { state.fetched.push(url); return { ok: false, status: 404, text: async () => '' }; });
+  const sandbox = { chrome, crypto: { randomUUID: () => UUID }, console, URL, setTimeout, clearTimeout, AbortController, fetch: fetchFake };
   sandbox.importScripts = (...files) => {
     for (const file of files) vm.runInContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), sandbox, { filename: file });
   };
@@ -89,15 +92,16 @@ function loadWorker({ session = {}, failSet = null } = {}) {
         answered = true;
         resolve(plain(value));
       };
-      const keepOpen = state.listeners.message[0](message, sender, reply);
-      if (keepOpen !== true && !answered) resolve('no-response');
+      // Like the browser: every listener sees the message; one that returns true keeps the channel open.
+      const keepOpen = state.listeners.message.map((listener) => listener(message, sender, reply)).some((v) => v === true);
+      if (!keepOpen && !answered) resolve('no-response');
     });
   return state;
 }
 
-test('the worker registers exactly one message listener and still forwards browser commands', async () => {
+test('the worker registers its two message listeners (export, dictionary) and still forwards browser commands', async () => {
   const worker = loadWorker();
-  assert.equal(worker.listeners.message.length, 1);
+  assert.equal(worker.listeners.message.length, 2);
   assert.equal(worker.listeners.command.length, 1);
   worker.listeners.command[0]('next-scene', { id: 9 });
   await Promise.resolve();
@@ -192,4 +196,55 @@ test('a sender without a tab index still opens the preview (no index property)',
   const worker = loadWorker();
   await worker.send({ type: 'polylingo/export-pdf', doc: validDoc() }, youtubeSender({ tab: { id: 5 } }));
   assert.deepEqual(worker.created, [{ url: `chrome-extension://${EXTENSION_ID}/export/export.html#${UUID}`, openerTabId: 5 }]);
+});
+
+// ---- PolyLingo 0.1: welcome page and dictionary lookups ----------------------------------------
+
+const REST = { de: [{ partOfSpeech: 'Noun', definitions: [{ definition: '<a>house</a>' }] }] };
+const define = (over = {}) => ({ type: 'polylingo/define', word: 'Haus', language: 'de', ...over });
+
+test('the welcome page opens once, on a fresh install only', async () => {
+  const worker = loadWorker();
+  for (const listener of worker.listeners.installed) listener({ reason: 'update' });
+  for (const listener of worker.listeners.installed) listener({ reason: 'chrome_update' });
+  await Promise.resolve();
+  assert.equal(worker.created.length, 0);
+  for (const listener of worker.listeners.installed) listener({ reason: 'install' });
+  await Promise.resolve();
+  assert.deepEqual(worker.created, [{ url: `chrome-extension://${EXTENSION_ID}/onboarding/onboarding.html` }]);
+});
+
+test('dictionary: nothing is fetched without the optional permission', async () => {
+  const worker = loadWorker({ permission: false });
+  assert.deepEqual(await worker.send(define(), youtubeSender()), { ok: false, reason: 'permission' });
+  assert.equal(worker.fetched.length, 0);
+});
+
+test('dictionary: with permission the definition comes back, from wiktionary only, without cookies', async () => {
+  const seen = [];
+  const worker = loadWorker({ permission: true, fetchImpl: async (url, init) => { seen.push({ url, credentials: init.credentials }); return { ok: true, status: 200, text: async () => JSON.stringify(REST) }; } });
+  const response = await worker.send(define(), youtubeSender());
+  assert.deepEqual(response, { ok: true, source: 'wiktionary', host: 'en.wiktionary.org', items: [{ pos: 'Noun', text: 'house' }] });
+  assert.equal(seen.length, 1);
+  assert.match(seen[0].url, /^https:\/\/en\.wiktionary\.org\/api\/rest_v1\/page\/definition\/Haus$/);
+  assert.equal(seen[0].credentials, 'omit');
+});
+
+test('dictionary: only our content script on youtube.com may ask, and bad input is refused', async () => {
+  const worker = loadWorker({ permission: true });
+  for (const sender of [youtubeSender({ id: 'someotherextensionidsomeotherext' }), youtubeSender({ tab: undefined }), youtubeSender({ url: 'https://evil.example/' }), undefined]) {
+    assert.deepEqual(await worker.send(define(), sender), { ok: false, reason: 'forbidden' }, JSON.stringify(sender));
+  }
+  assert.deepEqual(await worker.send(define({ word: '../../etc/passwd' }), youtubeSender()), { ok: false, reason: 'invalid' });
+  assert.deepEqual(await worker.send(define({ language: 'de!' }), youtubeSender()), { ok: false, reason: 'invalid' });
+  assert.equal(worker.fetched.length, 0);
+});
+
+test('the export listener ignores dictionary messages and the dictionary listener ignores export ones', async () => {
+  const worker = loadWorker({ permission: true });
+  const exportReply = await worker.send({ type: 'polylingo/export-pdf', doc: validDoc() }, youtubeSender());
+  assert.deepEqual(exportReply, { ok: true });
+  assert.equal(worker.fetched.length, 0, 'an export never triggers a dictionary request');
+  await worker.send(define(), youtubeSender());
+  assert.equal(worker.created.length, 1, 'a dictionary request never opens a tab');
 });

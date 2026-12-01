@@ -40,6 +40,16 @@
   const EXPORT_FORMATS = Object.freeze(['html', 'pdf']);
 
   /**
+   * How a "both languages" document is arranged. `stacked` is the original design: every line with its
+   * translation right below it. `sequential` writes the whole first language, then the whole second one;
+   * `columns` puts them side by side; `practice` hides the translation until it is revealed (and prints
+   * writing lines in its place). A one-language document is always a single column, so the layout only
+   * counts when mode is 'both' (see sanitizeExportDoc).
+   */
+  const EXPORT_LAYOUTS = Object.freeze(['stacked', 'sequential', 'columns', 'practice']);
+  const DEFAULT_EXPORT_LAYOUT = 'stacked';
+
+  /**
    * Hard caps: a message that exceeds them is rejected, never truncated silently into a half document.
    * `maxRows` is two tracks at the subtitle parser's 20,000-event cap: "both languages" can produce one
    * row per primary scene plus one per secondary line that matches no primary line.
@@ -71,6 +81,8 @@
       themeLight: 'Light',
       themeDark: 'Dark',
       theme: 'Switch theme',
+      time: 'Time',
+      reveal: 'Show translations',
     },
     ar: {
       untitled: 'فيديو بلا عنوان',
@@ -84,12 +96,15 @@
       themeLight: 'فاتح',
       themeDark: 'داكن',
       theme: 'تبديل المظهر',
+      time: 'الوقت',
+      reveal: 'إظهار الترجمة',
     },
   };
 
   /**
    * @typedef {{start:number, primary:string, secondary:string}} ExportRow
    * @typedef {{version:1, title:string, videoId:string, mode:'both'|'primary'|'secondary',
+   *            layout:'stacked'|'sequential'|'columns'|'practice',
    *            showTimes:boolean, uiLanguage:'en'|'ar', exportedAt:string,
    *            languages:{primary:string, secondary:string}, rows:ExportRow[]}} ExportDoc
    */
@@ -223,6 +238,7 @@
       title: clip(normalizeText(raw.title), EXPORT_LIMITS.maxTitleLength),
       videoId: typeof raw.videoId === 'string' && VIDEO_ID.test(raw.videoId) ? raw.videoId : '',
       mode,
+      layout: mode === 'both' && EXPORT_LAYOUTS.includes(raw.layout) ? raw.layout : DEFAULT_EXPORT_LAYOUT,
       showTimes: raw.showTimes !== false,
       uiLanguage: raw.uiLanguage === 'ar' ? 'ar' : 'en',
       exportedAt,
@@ -236,7 +252,7 @@
 
   /**
    * Build the document the content script sends or renders.
-   * @param {{title?:string, videoId?:string, mode:string, showTimes?:boolean, uiLanguage?:string,
+   * @param {{title?:string, videoId?:string, mode:string, layout?:string, showTimes?:boolean, uiLanguage?:string,
    *          languages:{primary:string, secondary:string}, rows:ExportRow[], now?:Date}} input
    * @returns {ExportDoc|null} null when there is nothing to export
    */
@@ -245,6 +261,7 @@
       title: cleanVideoTitle(input.title ?? ''),
       videoId: input.videoId ?? '',
       mode: input.mode,
+      layout: input.layout,
       showTimes: input.showTimes !== false,
       uiLanguage: input.uiLanguage,
       exportedAt: (input.now ?? new Date()).toISOString(),
@@ -361,6 +378,46 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
 /* Same side (English + German): the translation steps in, so it reads as the answer to the line above. */
 .line[data-flow="same"] .c2 { margin-inline-start: 1.25rem; max-width: min(calc(100% - 1.25rem), 42rem); }
 
+/* ---- layout: sequential — the whole first language, then the whole second language ---- */
+.parts { display: grid; gap: 2.25rem; margin: 1.5rem 0 0; }
+.part-title { display: flex; align-items: center; gap: .6rem; margin: 0 0 .5rem; font-size: 1.0625rem; font-weight: 700; }
+.slines { display: grid; margin: 0; padding: 0; list-style: none; }
+.sline {
+  display: grid; grid-template-columns: 2.5rem var(--cols); column-gap: clamp(.5rem, 2vw, 1rem); align-items: start;
+  padding: .55rem 0; border-bottom: 1px solid var(--line); break-inside: avoid;
+}
+.sline:last-child { border-bottom: 0; }
+.sline .t { grid-column: auto; }
+.no {
+  padding-top: .3rem; direction: ltr; unicode-bidi: isolate; text-align: end;
+  font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted);
+}
+
+/* ---- layout: columns — the two languages side by side ---- */
+.sheet[data-layout="columns"] { max-width: 72rem; }
+.cols { width: 100%; margin: 1.5rem 0 0; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.cols .col-t { width: var(--t-w); }
+.cols th {
+  position: sticky; top: 0; z-index: 1; padding: .65rem .9rem; background: var(--bg); border-bottom: 2px solid var(--accent);
+  text-align: start; font-size: .9375rem; font-weight: 700;
+}
+.cols th .swatch { display: inline-block; margin-inline-end: .5rem; vertical-align: -.15rem; }
+.cols td { padding: .7rem .9rem; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; line-height: 1.7; text-align: start; }
+.cols td.tc { padding-inline: 0 .25rem; }
+html[dir="ltr"] .cols td.cell:has(+ td.cell) { border-right: 1px solid var(--line); }
+html[dir="rtl"] .cols td.cell:has(+ td.cell) { border-left: 1px solid var(--line); }
+.cols tr { break-inside: avoid; }
+.cols .cell[dir="rtl"] { font-family: "Segoe UI", "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, sans-serif; font-size: 1.1875rem; line-height: 1.95; }
+
+/* ---- layout: practice — the translation stays hidden until you ask for it ---- */
+.pl-tools { display: flex; flex: none; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+:root:has(#pl-reveal:focus-visible) .pl-reveal { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root:has(#pl-reveal:checked) .pl-reveal { color: var(--accent); border-color: var(--accent); }
+.sheet[data-layout="practice"] .ans { filter: blur(.4em); transition: filter .15s ease; user-select: none; }
+.sheet[data-layout="practice"] .line:hover .ans, .sheet[data-layout="practice"] .line:focus-within .ans,
+:root:has(#pl-reveal:checked) .sheet[data-layout="practice"] .ans { filter: none; user-select: text; }
+@media (prefers-reduced-motion: reduce) { .sheet[data-layout="practice"] .ans { transition: none; } }
+
 .colophon { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .8125rem; }
 .colophon p { margin: .25rem 0; }
 
@@ -368,6 +425,10 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
   .line { grid-template-columns: minmax(0, 1fr); row-gap: .35rem; }
   .t, .pair { grid-column: 1; }
   .c { max-width: 100%; }
+  .cols, .cols tbody, .cols tr { display: block; }
+  .cols thead, .cols colgroup, .cols td.cell.empty { display: none; }
+  .cols tr { padding: .65rem 0; border-bottom: 1px solid var(--line); }
+  .cols td, html[dir] .cols td.cell:has(+ td.cell) { display: block; padding: .15rem 0; border: 0; }
 }
 @media print {
   @page { margin: 14mm 12mm; }
@@ -385,6 +446,14 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
   .line { padding: .5rem 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
   .line:first-child { border-top-color: transparent; }
   .langs li, .swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pl-tools { display: none !important; }
+  .part + .part { break-before: page; }
+  .sline { padding: .35rem 0; }
+  .cols thead { display: table-header-group; }
+  .cols th { position: static; background: none; }
+  /* Practice sheet: no translation on paper, just a line to write on (unless "Show translations" is on). */
+  .sheet[data-layout="practice"] .ans { filter: none; transition: none; color: transparent; user-select: text; border-bottom: 1px solid var(--muted); min-height: 1.9em; }
+  :root:has(#pl-reveal:checked) .sheet[data-layout="practice"] .ans { color: var(--s-ink); border-bottom: 0; min-height: 0; }
 }
 `;
 
@@ -416,6 +485,72 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
     }
   }
 
+  /** Heading for one language: its colour swatch and its name in the interface language. */
+  function languageHeading(role, code, uiLanguage) {
+    return `<span class="swatch" data-role="${role}"></span>${escapeHtml(languageName(code, uiLanguage))}`;
+  }
+
+  /** `stacked` (the original design) and `practice` (same markup, translation concealed by CSS). */
+  function renderPairs(doc, ctx) {
+    const { messages, withPrimary, withSecondary } = ctx;
+    const answerRole = doc.layout === 'practice' ? 'c2 ans' : 'c2';
+    // 'mirror': the pair sits on opposite sides (Latin + Arabic); 'same': one side, translation indented; 'solo': one line.
+    const sameSide = isRtlLanguage(doc.languages.primary) === isRtlLanguage(doc.languages.secondary);
+    const items = doc.rows
+      .map((row) => {
+        const flow = row.primary !== '' && row.secondary !== '' ? (sameSide ? 'same' : 'mirror') : 'solo';
+        const pair = [
+          withPrimary ? textCell('c1', row.primary, doc.languages.primary) : '',
+          withSecondary ? textCell(answerRole, row.secondary, doc.languages.secondary) : '',
+        ].join('');
+        const time = doc.showTimes ? timeCell(row.start, doc.videoId, messages) : '';
+        return `<li class="line" data-flow="${flow}">${time}<div class="pair">${pair}</div></li>`;
+      })
+      .join('\n');
+    return `<ol class="lines">\n${items}\n</ol>`;
+  }
+
+  /** The whole first language, then the whole second. Numbers are the row numbers, so both parts can be cross-checked. */
+  function renderSequential(doc, ctx) {
+    const { messages, ui } = ctx;
+    const part = (role, key, className) => {
+      const code = doc.languages[key];
+      const lines = [];
+      doc.rows.forEach((row, index) => {
+        if (row[key] === '') return;
+        const time = doc.showTimes ? timeCell(row.start, doc.videoId, messages) : '';
+        lines.push(
+          `<li class="sline" value="${index + 1}"><span class="no" aria-hidden="true">${index + 1}</span>${time}${textCell(className, row[key], code)}</li>`,
+        );
+      });
+      const dir = isRtlLanguage(code) ? 'rtl' : 'ltr';
+      return `<section class="part" data-role="${role}">\n<h2 class="part-title">${languageHeading(role, code, ui)}</h2>\n<ol class="slines" dir="${dir}">\n${lines.join('\n')}\n</ol>\n</section>`;
+    };
+    return `<div class="parts">\n${part('primary', 'primary', 'c1')}\n${part('secondary', 'secondary', 'c2')}\n</div>`;
+  }
+
+  /** Two parallel columns in one table: the classic bilingual study sheet. */
+  function renderColumns(doc, ctx) {
+    const { messages, ui } = ctx;
+    const cell = (role, text, code) =>
+      text === ''
+        ? '<td class="cell empty"></td>'
+        : `<td class="cell ${role}" lang="${escapeHtml(code)}" dir="${isRtlLanguage(code) ? 'rtl' : 'ltr'}">${escapeHtml(text)}</td>`;
+    const head = [
+      doc.showTimes ? `<th scope="col" class="th-t">${escapeHtml(messages.time)}</th>` : '',
+      `<th scope="col" dir="${isRtlLanguage(doc.languages.primary) ? 'rtl' : 'ltr'}">${languageHeading('primary', doc.languages.primary, ui)}</th>`,
+      `<th scope="col" dir="${isRtlLanguage(doc.languages.secondary) ? 'rtl' : 'ltr'}">${languageHeading('secondary', doc.languages.secondary, ui)}</th>`,
+    ].join('');
+    const body = doc.rows
+      .map((row) => {
+        const time = doc.showTimes ? `<td class="tc">${timeCell(row.start, doc.videoId, messages)}</td>` : '';
+        return `<tr>${time}${cell('c1', row.primary, doc.languages.primary)}${cell('c2', row.secondary, doc.languages.secondary)}</tr>`;
+      })
+      .join('\n');
+    const cols = `${doc.showTimes ? '<col class="col-t">' : ''}<col><col>`;
+    return `<table class="cols">\n<colgroup>${cols}</colgroup>\n<thead><tr>${head}</tr></thead>\n<tbody>\n${body}\n</tbody>\n</table>`;
+  }
+
   /**
    * @param {unknown} input an ExportDoc (it is re-validated here)
    * @returns {string} a complete, self-contained HTML document with no scripts
@@ -440,19 +575,14 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
         ? ''
         : `<p class="source"><a class="watch" href="https://www.youtube.com/watch?v=${doc.videoId}" target="_blank" rel="noopener noreferrer">${escapeHtml(messages.watch)}</a></p>`;
 
-    // 'mirror': the pair sits on opposite sides (Latin + Arabic); 'same': one side, translation indented; 'solo': one line.
-    const sameSide = isRtlLanguage(doc.languages.primary) === isRtlLanguage(doc.languages.secondary);
-    const items = doc.rows
-      .map((row) => {
-        const flow = row.primary !== '' && row.secondary !== '' ? (sameSide ? 'same' : 'mirror') : 'solo';
-        const pair = [
-          withPrimary ? textCell('c1', row.primary, doc.languages.primary) : '',
-          withSecondary ? textCell('c2', row.secondary, doc.languages.secondary) : '',
-        ].join('');
-        const time = doc.showTimes ? timeCell(row.start, doc.videoId, messages) : '';
-        return `<li class="line" data-flow="${flow}">${time}<div class="pair">${pair}</div></li>`;
-      })
-      .join('\n');
+    const ctx = { messages, ui, withPrimary, withSecondary };
+    const body =
+      doc.layout === 'sequential' ? renderSequential(doc, ctx) : doc.layout === 'columns' ? renderColumns(doc, ctx) : renderPairs(doc, ctx);
+    const practice = doc.layout === 'practice';
+    const themeToggle = `<label class="pl-theme" for="pl-light"><span class="to-light">${escapeHtml(messages.themeLight)}</span><span class="to-dark">${escapeHtml(messages.themeDark)}</span></label>`;
+    const tools = practice
+      ? `<div class="pl-tools"><label class="pl-theme pl-reveal" for="pl-reveal">${escapeHtml(messages.reveal)}</label>${themeToggle}</div>`
+      : themeToggle;
 
     return `<!doctype html>
 <html lang="${ui}" dir="${ui === 'ar' ? 'rtl' : 'ltr'}">
@@ -466,11 +596,11 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
 </head>
 <body>
 <input type="checkbox" id="pl-light" class="pl-toggle" aria-label="${escapeHtml(messages.theme)}">
-<div class="sheet" data-mode="${doc.mode}" data-times="${doc.showTimes ? 'on' : 'off'}">
+${practice ? `<input type="checkbox" id="pl-reveal" class="pl-toggle" aria-label="${escapeHtml(messages.reveal)}">\n` : ''}<div class="sheet" data-mode="${doc.mode}" data-times="${doc.showTimes ? 'on' : 'off'}" data-layout="${doc.layout}">
 <header class="masthead">
 <div class="masthead-top">
 <h1>${escapeHtml(title)}</h1>
-<label class="pl-theme" for="pl-light"><span class="to-light">${escapeHtml(messages.themeLight)}</span><span class="to-dark">${escapeHtml(messages.themeDark)}</span></label>
+${tools}
 </div>
 <ul class="langs">${chips}</ul>
 <dl class="facts">
@@ -479,9 +609,7 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
 </dl>
 ${watch}
 </header>
-<ol class="lines">
-${items}
-</ol>
+${body}
 <footer class="colophon">
 <p>${escapeHtml(messages.exportedOn.replace('{d}', formatDate(doc.exportedAt, ui)))}</p>
 <p>${escapeHtml(messages.note)}</p>
@@ -495,6 +623,8 @@ ${items}
   return {
     EXPORT_MODES,
     EXPORT_FORMATS,
+    EXPORT_LAYOUTS,
+    DEFAULT_EXPORT_LAYOUT,
     EXPORT_LIMITS,
     exportDocMessages: MESSAGES,
     normalizeText,

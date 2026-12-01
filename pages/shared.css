@@ -1,0 +1,43 @@
+/* PolyLingo extension pages — shared tokens and components (hub, player, onboarding).
+   Same palette as the popup and the options page, so the pages feel like one product. */
+:root{color-scheme:dark;--bg:#0b1020;--surface:#131a2e;--surface-2:#1a2340;--border:#27324f;--text:#e9eefb;--muted:#93a0bd;--accent:#2dd4bf;--accent-ink:#04211c;--accent-2:#818cf8;--warn:#fbbf24;--danger:#f87171;--radius:14px;--focus:#5eead4}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f7fb;--surface:#fff;--surface-2:#eaf0f8;--border:#cbd5e1;--text:#172033;--muted:#52627a;--accent:#0f9f8a;--accent-ink:#fff;--accent-2:#4f46e5;--warn:#9a6a10;--danger:#c53030;--focus:#0b7a69}
+@media (prefers-color-scheme:light){:root[data-theme=system]{color-scheme:light;--bg:#f4f7fb;--surface:#fff;--surface-2:#eaf0f8;--border:#cbd5e1;--text:#172033;--muted:#52627a;--accent:#0f9f8a;--accent-ink:#fff;--accent-2:#4f46e5;--warn:#9a6a10;--danger:#c53030;--focus:#0b7a69}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text)}
+body{font:15px/1.6 system-ui,"Segoe UI",Roboto,Tahoma,Arial,sans-serif;min-height:100vh}
+h1,h2,h3{margin:0;line-height:1.3}
+p{margin:0}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+.muted{color:var(--muted)}
+.sr-only{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.card{background:linear-gradient(160deg,var(--surface),var(--surface-2));border:1px solid var(--border);border-radius:var(--radius);padding:18px}
+.stack{display:grid;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{font:inherit;font-weight:600;min-height:40px;padding:0 16px;border:1px solid transparent;border-radius:10px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.btn:hover{filter:brightness(1.08)}
+.btn[disabled]{opacity:.5;cursor:not-allowed;filter:none}
+.btn.ghost{background:transparent;color:var(--text);border-color:var(--border)}
+.btn.ghost:hover{background:var(--surface-2)}
+.btn.danger{background:transparent;color:var(--danger);border-color:var(--danger)}
+.btn.small{min-height:32px;padding:0 12px;font-size:13px}
+select,input[type=text],input[type=number],textarea{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:10px;min-height:40px;padding:8px 10px;width:100%}
+textarea{min-height:88px;resize:vertical}
+label.field{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.chip{display:inline-block;padding:0 10px;border:1px solid var(--border);border-radius:999px;font-size:12px;color:var(--muted)}
+.switch{position:relative;display:inline-flex;align-items:center;gap:12px;cursor:pointer}
+.switch input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.switch .track{width:44px;height:24px;border-radius:999px;background:#2b3556;flex:none;position:relative;transition:background .16s}
+.switch .track::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:inset-inline-start .16s}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{inset-inline-start:23px}
+.switch input:focus-visible+.track{outline:2px solid var(--focus);outline-offset:2px}
+.toast{position:fixed;inset-inline:0;bottom:22px;margin:auto;width:max-content;max-width:90vw;padding:10px 18px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.toast[hidden]{display:none}
+.pair{display:grid;gap:6px;margin:0}
+.pair .l1{font-weight:600}
+.pair .l2{color:var(--accent)}
+.logo{width:30px;height:30px;flex:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media (forced-colors:active){.btn,.card,select,textarea,input{border:1px solid ButtonText}.switch .track{border:1px solid ButtonText}}

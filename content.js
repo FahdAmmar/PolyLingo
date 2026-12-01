@@ -165,6 +165,8 @@
         maxWidthPercent: 80,
       },
       timing: { primaryOffsetMs: 0, secondaryOffsetMs: 0 },
+      visibility: { primary: !0, secondary: !0 },
+      exportLayout: `stacked`,
       learning: {
         shortcuts: !0,
         shortcutCodes: {
@@ -267,6 +269,14 @@
       direction: _(n.direction, [`auto`, `ltr`, `rtl`], t.direction),
     };
   }
+  // Which of the two languages is drawn on the video. Never both off: that is the same as turning the
+  // extension off, so an all-off value falls back to showing both.
+  function sanitizeVisibility(raw, fallback) {
+    const v = y(raw),
+      primary = g(v.primary, fallback.primary),
+      secondary = g(v.secondary, fallback.secondary);
+    return primary || secondary ? { primary, secondary } : { ...fallback };
+  }
   function S(e) {
     let t = c(),
       n = y(e),
@@ -286,6 +296,12 @@
         : t.secondaryLanguage,
       primary: x(n.primary, t.primary),
       secondary: x(n.secondary, t.secondary),
+      visibility: sanitizeVisibility(n.visibility, t.visibility),
+      exportLayout: _(
+        n.exportLayout,
+        [`stacked`, `sequential`, `columns`, `practice`],
+        t.exportLayout,
+      ),
       position: {
         preset: _(r.preset, [`bottom`, `top`], t.position.preset),
         offsetPercent: h(r.offsetPercent, 0, 40, t.position.offsetPercent),
@@ -871,6 +887,9 @@
 .card button[data-on] { color: #04211c; background: #2dd4bf; border-color: #2dd4bf; }
 .card .x { padding: 2px 9px; font-size: 18px; line-height: 1.2; }
 .card .msg { min-height: 1.4em; margin: 8px 0 0; font-size: 12px; color: #8d97ad; }
+.card .def p { margin: 3px 0; font-size: 13px; line-height: 1.45; color: #d6dcea; }
+.card .def .pos { display: inline-block; margin-inline-end: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; color: #55d6be; border: 1px solid rgba(85, 214, 190, .45); }
+@media (forced-colors: active) { .card { border: 1px solid CanvasText; } .card button { border: 1px solid ButtonText; } .card button[data-on] { forced-color-adjust: none; } }
 `;
   function K(e, t, n) {
     let r = e.createElement(t);
@@ -893,6 +912,11 @@
       saveSentence;
       copy;
       replay;
+      speak;
+      define;
+      defBox;
+      defLabel;
+      defList;
       closeButton;
       msg;
       onAction = null;
@@ -916,18 +940,35 @@
           (this.translationEl = K(t, `p`, `text`)),
           (this.translationBox = K(t, `div`, ``)),
           this.translationBox.append(this.translationLabel, this.translationEl),
+          // [PolyLingo 0.1] definition area, filled by the Define button
+          (this.defLabel = K(t, `p`, `label`)),
+          (this.defList = K(t, `div`, `def`)),
+          (this.defBox = K(t, `div`, ``)),
+          this.defList.setAttribute(`aria-live`, `polite`),
+          this.defBox.append(this.defLabel, this.defList),
+          (this.defBox.hidden = !0),
           (this.saveWord = q(t, `save-word`)),
           (this.saveSentence = q(t, `save-sentence`)),
           (this.copy = q(t, `copy`)),
-          (this.replay = q(t, `replay`)));
+          (this.replay = q(t, `replay`)),
+          (this.speak = q(t, `speak`)),
+          (this.define = q(t, `define`)));
         let i = K(t, `div`, `actions`);
-        (i.append(this.saveWord, this.saveSentence, this.copy, this.replay),
+        (i.append(
+          this.saveWord,
+          this.saveSentence,
+          this.speak,
+          this.define,
+          this.copy,
+          this.replay,
+        ),
           (this.msg = K(t, `p`, `msg`)),
           this.msg.setAttribute(`role`, `status`),
           this.card.append(
             r,
             this.sentenceBox,
             this.translationBox,
+            this.defBox,
             i,
             this.msg,
           ),
@@ -959,6 +1000,8 @@
           (this.card.dataset.place = e.placement),
           this.card.setAttribute(`aria-label`, e.word),
           (this.msg.textContent = ``),
+          (this.defBox.hidden = !0),
+          this.defList.replaceChildren(),
           this.update(e.wordSaved, e.sentenceSaved, e.strings),
           this.card.setAttribute(`data-open`, ``));
       }
@@ -967,7 +1010,9 @@
           (this.translationLabel.textContent = n.translation),
           this.closeButton.setAttribute(`aria-label`, n.close),
           (this.copy.textContent = n.copy),
-          (this.replay.textContent = n.replay));
+          (this.replay.textContent = n.replay),
+          (this.speak.textContent = n.speak),
+          (this.define.textContent = n.define));
         let r = (e, t, r, i) => {
           ((e.textContent = t ? r : i),
             (e.title = t ? n.removeHint : ``),
@@ -979,6 +1024,26 @@
       }
       message(e) {
         this.msg.textContent = e;
+      }
+      /** [PolyLingo 0.1] lines: [{pos, text}] — everything is set with textContent, never as HTML. */
+      showDefinition(lines, label) {
+        const doc = this.card.ownerDocument;
+        this.defLabel.textContent = label;
+        this.defList.replaceChildren(
+          ...lines.map((line) => {
+            const p = doc.createElement(`p`);
+            p.dir = `auto`;
+            if (line.pos) {
+              const tag = doc.createElement(`span`);
+              tag.className = `pos`;
+              tag.textContent = line.pos;
+              p.append(tag, ` `);
+            }
+            p.append(line.text);
+            return p;
+          }),
+        );
+        this.defBox.hidden = lines.length === 0;
       }
       close() {
         (this.card.removeAttribute(`data-open`), (this.onAction = null));
@@ -1092,6 +1157,7 @@ ${PL.PLAYER_MENU_CSS}
       shadow;
       root;
       floatLayer;
+      lastShown = null;
       primarySlot;
       secondarySlot;
       primaryLine;
@@ -1375,6 +1441,7 @@ ${PL.PLAYER_MENU_CSS}
         this.floatLayer.style.setProperty(`--pl-scale`, String(t));
       }
       applySettings(e) {
+        const shownBefore = this.settings?.visibility;
         this.settings = e;
         this.uiLang = w(
           e.uiLanguage,
@@ -1397,7 +1464,27 @@ ${PL.PLAYER_MENU_CSS}
         });
         this.applyLabels();
         this.applyDirections();
+        this.syncView();
+        const shownNow = e.visibility;
+        shownBefore?.primary === shownNow?.primary &&
+          shownBefore?.secondary === shownNow?.secondary
+          ? void 0
+          : this.lastShown && this.show(this.lastShown[0], this.lastShown[1]);
         this.dragger.refitSoon();
+      }
+      /**
+       * The Focus display mode (both / one language / recall) is a CSS switch on the host. A mode that
+       * keeps only a language the settings turned off would leave nothing on screen, so it falls back to both.
+       */
+      syncView() {
+        const view = this.prefs?.view ?? `both`,
+          shown = this.settings?.visibility;
+        this.host.dataset.view =
+          shown &&
+          ((view === `primary` && !shown.primary) ||
+            (view === `secondary` && !shown.secondary))
+            ? `both`
+            : view;
       }
       applyLabels() {
         const t = this.focusLabels[this.uiLang];
@@ -1501,7 +1588,7 @@ ${PL.PLAYER_MENU_CSS}
       applyPrefs(prefs) {
         this.prefs = prefs;
         const host = this.host;
-        host.dataset.view = prefs.view;
+        this.syncView();
         host.dataset.recallHides = prefs.recallHides;
         host.dataset.side = prefs.panelSide;
         host.toggleAttribute(`data-lite`, prefs.lite);
@@ -1886,8 +1973,19 @@ ${PL.PLAYER_MENU_CSS}
       // ---- on-video lines --------------------------------------------------
       show(e, t) {
         this.host.isConnected || this.container.appendChild(this.host);
-        this.setLine(this.primaryLine, e, this.primaryLanguage);
-        this.setLine(this.secondaryLine, t, this.secondaryLanguage);
+        this.lastShown = [e, t];
+        // A language switched off in the settings is never drawn (and never segmented for word lookup).
+        const shown = this.settings?.visibility;
+        this.setLine(
+          this.primaryLine,
+          shown && !shown.primary ? null : e,
+          this.primaryLanguage,
+        );
+        this.setLine(
+          this.secondaryLine,
+          shown && !shown.secondary ? null : t,
+          this.secondaryLanguage,
+        );
         this.dragger.refitSoon();
       }
       setLine(e, t, n) {
@@ -2057,7 +2155,12 @@ ${PL.PLAYER_MENU_CSS}
       }
       replay() {
         let e = this.context();
-        e && (this.seekTo(e.current, e.track), this.play());
+        e &&
+          (this.seekTo(e.current, e.track),
+          this.play(),
+          document.dispatchEvent(
+            new CustomEvent(`polylingo:stat`, { detail: `replay` }),
+          ));
       }
       toggleLoop() {
         if (this.looping) {
@@ -2183,6 +2286,15 @@ ${PL.PLAYER_MENU_CSS}
       removeHint: `Click again to remove`,
       full: `Storage is full. Export or delete saved items in Settings.`,
       error: `Could not save.`,
+      speak: `Pronounce`,
+      define: `Define`,
+      definition: `Meaning`,
+      wordTranslation: `Translation`,
+      looking: `Looking up…`,
+      needDictionary: `Turn on the dictionary in Practice & review → Settings.`,
+      noDefinition: `No definition found for this word.`,
+      offline: `Could not reach the dictionary.`,
+      noVoice: `No voice is available for this language.`,
     },
     ar: {
       sentence: `الجملة`,
@@ -2198,6 +2310,15 @@ ${PL.PLAYER_MENU_CSS}
       removeHint: `اضغط مجدداً للإزالة`,
       full: `التخزين ممتلئ. صدّر أو احذف عناصر محفوظة من الإعدادات.`,
       error: `تعذّر الحفظ.`,
+      speak: `نطق`,
+      define: `المعنى`,
+      definition: `المعنى`,
+      wordTranslation: `الترجمة`,
+      looking: `جارٍ البحث…`,
+      needDictionary: `فعّل القاموس من «التدرّب والمراجعة ← الإعدادات».`,
+      noDefinition: `لم يُعثر على تعريف لهذه الكلمة.`,
+      offline: `تعذّر الوصول إلى القاموس.`,
+      noVoice: `لا يتوفر صوت لهذه اللغة.`,
     },
   };
   function mt(e) {
@@ -2330,7 +2451,35 @@ ${PL.PLAYER_MENU_CSS}
           } catch {
             n.message(r.error);
           }
-        else {
+        else if (e === `speak`)
+          n.message(
+            PL.wordTools?.speak(t.word.text, t.word.language) ? `` : r.noVoice,
+          );
+        else if (e === `define`) {
+          // [PolyLingo 0.1] on-device translation and (opt-in) dictionary
+          n.message(r.looking);
+          const found = (await PL.wordTools?.define(
+            t.word.text,
+            t.word.language,
+            t.word.translationLanguage || ``,
+          )) ?? { translation: ``, items: [], reason: `not-found` };
+          if (this.session !== t) return;
+          const lines = [
+            ...(found.translation
+              ? [{ pos: r.wordTranslation, text: found.translation }]
+              : []),
+            ...found.items,
+          ];
+          lines.length > 0
+            ? (n.message(``), n.showDefinition(lines, r.definition))
+            : n.message(
+                found.reason === `permission`
+                  ? r.needDictionary
+                  : found.reason === `network`
+                    ? r.offline
+                    : r.noDefinition,
+              );
+        } else {
           let i = e === `save-word` ? t.word : t.sentence;
           if (!i) return;
           let a = e === `save-word` ? t.wordSaved : t.sentenceSaved;
@@ -2678,6 +2827,7 @@ ${PL.PLAYER_MENU_CSS}
       language: e.language,
       ...(e.reason ? { reason: e.reason } : {}),
       ...(e.loaded ? { source: e.loaded.track.source } : {}),
+      ...(e.loaded?.track.isAutoGenerated ? { auto: !0 } : {}),
     };
   }
   var $ = async (e) => {
@@ -2974,14 +3124,19 @@ ${PL.PLAYER_MENU_CSS}
         secondary = this.secondary.loaded?.index ?? null,
         primaryOffset = this.settings.timing.primaryOffsetMs / 1e3,
         secondaryOffset = this.settings.timing.secondaryOffsetMs / 1e3,
-        key = { primary, secondary, primaryOffset, secondaryOffset },
+        // [PolyLingo 0.1] auto-generated captions are grouped into sentence-sized scenes
+        auto =
+          PL.extras?.get().smartAsr !== !1 &&
+          this.primary.loaded?.track.isAutoGenerated === !0,
+        key = { primary, secondary, primaryOffset, secondaryOffset, auto },
         old = this.timelineKey;
       if (
         old &&
         old.primary === key.primary &&
         old.secondary === key.secondary &&
         old.primaryOffset === key.primaryOffset &&
-        old.secondaryOffset === key.secondaryOffset
+        old.secondaryOffset === key.secondaryOffset &&
+        old.auto === key.auto
       )
         return;
       this.timelineKey = key;
@@ -2990,6 +3145,7 @@ ${PL.PLAYER_MENU_CSS}
         secondary: secondary?.cues ?? [],
         primaryOffset,
         secondaryOffset,
+        primaryAuto: auto,
       });
       // Scene ids may change with new tracks/offsets, so a running loop is dropped.
       this.practice?.reset();
@@ -3226,6 +3382,7 @@ ${PL.PLAYER_MENU_CSS}
         title: document.title,
         videoId: this.videoId,
         mode,
+        layout: this.settings.exportLayout,
         showTimes: request.showTimes !== !1,
         uiLanguage,
         languages: { primary: this.primary.language, secondary: this.secondary.language },

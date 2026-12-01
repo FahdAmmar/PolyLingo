@@ -62,7 +62,11 @@
       /** @type {Map<number, number>} secondary cue id -> scene index */
       this.secondaryMap = new Map();
       for (const scene of scenes) {
-        if (scene.primary) this.primaryMap.set(scene.primary.id, scene.id);
+        if (scene.primary) {
+          this.primaryMap.set(scene.primary.id, scene.id);
+          // [PolyLingo 0.1] a grouped scene (auto captions) owns every fragment it was built from.
+          if (scene.primary.members) for (const id of scene.primary.members) this.primaryMap.set(id, scene.id);
+        }
         for (const cue of scene.secondary) this.secondaryMap.set(cue.id, scene.id);
       }
     }
@@ -122,16 +126,66 @@
     }
   }
 
+  const TERMINAL = /[.!?…؟。！？]["'”’)\]»]*$/;
+
+  /**
+   * [PolyLingo 0.1] Auto-generated captions arrive as short display fragments with no punctuation, so
+   * "one cue = one scene" cuts sentences in the middle. This groups consecutive fragments into
+   * sentence-sized scenes: a new scene starts after a real pause, after sentence-ending punctuation
+   * (when the track has any), or when the scene would get too long to repeat comfortably.
+   * Deterministic; the fragments themselves are never changed.
+   * @param {Cue[]} cues sorted, non-overlapping
+   * @param {{pauseSec?:number, maxSec?:number, maxChars?:number, minChars?:number}} [options]
+   * @returns {(Cue & {members:number[]})[]}
+   */
+  function segmentAutoCues(cues, options = {}) {
+    const pauseSec = options.pauseSec ?? 0.8;
+    const maxSec = options.maxSec ?? 10;
+    const maxChars = options.maxChars ?? 160;
+    const minChars = options.minChars ?? 14;
+    /** @type {(Cue & {members:number[]})[]} */
+    const groups = [];
+    for (const cue of cues) {
+      const open = groups[groups.length - 1];
+      const joined = open ? open.text.length + 1 + cue.text.length : 0;
+      const split =
+        !open ||
+        cue.startTime - open.endTime >= pauseSec ||
+        TERMINAL.test(open.text) ||
+        joined > maxChars ||
+        cue.endTime - open.startTime > maxSec;
+      if (split) {
+        groups.push({ id: cue.id, startTime: cue.startTime, endTime: cue.endTime, text: cue.text, members: [cue.id] });
+      } else {
+        open.endTime = cue.endTime;
+        open.text = `${open.text} ${cue.text.replace(/\s*\n\s*/g, ' ')}`;
+        open.members.push(cue.id);
+      }
+    }
+    // A tiny leftover ("yes.") belongs to the scene before it when nothing separates them.
+    for (let i = groups.length - 1; i > 0; i--) {
+      const group = groups[i];
+      const before = groups[i - 1];
+      if (group.text.length < minChars && group.startTime - before.endTime < 1.5 && !TERMINAL.test(before.text) && before.text.length + group.text.length < maxChars) {
+        before.endTime = group.endTime;
+        before.text = `${before.text} ${group.text}`;
+        before.members.push(...group.members);
+        groups.splice(i, 1);
+      }
+    }
+    return groups;
+  }
+
   /**
    * @param {{primary?:Cue[]|null, secondary?:Cue[]|null,
-   *          primaryOffset?:number, secondaryOffset?:number}} input
-   *   cues are track-local and sorted; offsets are in seconds
+   *          primaryOffset?:number, secondaryOffset?:number, primaryAuto?:boolean}} input
+   *   cues are track-local and sorted; offsets are in seconds; `primaryAuto` groups auto-caption fragments
    * @returns {SceneTimeline}
    */
   function buildTimeline(input) {
     const primaryOffset = input.primaryOffset || 0;
     const secondaryOffset = input.secondaryOffset || 0;
-    const primaryCues = input.primary || [];
+    const primaryCues = input.primaryAuto ? segmentAutoCues(input.primary || []) : input.primary || [];
     const secondaryCues = input.secondary || [];
 
     /** @type {Scene[]} */
@@ -182,5 +236,5 @@
     return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
   }
 
-  return { SEEK_EPSILON, SceneTimeline, buildTimeline, formatClock };
+  return { SEEK_EPSILON, SceneTimeline, buildTimeline, formatClock, segmentAutoCues };
 });

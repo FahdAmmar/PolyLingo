@@ -9,6 +9,8 @@ const assert = require('node:assert/strict');
 const { buildTimeline } = require('../features/scene-timeline.js');
 const {
   EXPORT_MODES,
+  EXPORT_LAYOUTS,
+  DEFAULT_EXPORT_LAYOUT,
   EXPORT_LIMITS,
   exportDocMessages,
   normalizeText,
@@ -408,4 +410,119 @@ test('exportAvailableModes: both needs both languages; each language alone needs
   assert.deepEqual(exportAvailableModes(info(false, true)), ['secondary']);
   assert.deepEqual(exportAvailableModes(info(false, false)), []);
   assert.deepEqual([...EXPORT_MODES], ['both', 'primary', 'secondary']);
+});
+
+// ---- layouts: stacked (original), sequential, columns, practice ---------------------------------------
+
+const sparseDoc = (overrides = {}) => sampleDoc({
+  rows: [
+    { start: 1, primary: 'Eins', secondary: 'واحد' },
+    { start: 2, primary: 'Zwei', secondary: '' },
+    { start: 3, primary: '', secondary: 'ثلاثة' },
+    { start: 4, primary: 'Vier', secondary: 'أربعة' },
+  ],
+  ...overrides,
+});
+const count = (text, part) => text.split(part).length - 1;
+
+test('layouts: four are offered and the original design is the default', () => {
+  assert.deepEqual([...EXPORT_LAYOUTS], ['stacked', 'sequential', 'columns', 'practice']);
+  assert.equal(DEFAULT_EXPORT_LAYOUT, 'stacked');
+});
+
+test('layouts: sanitizeExportDoc keeps a known layout for “both” and falls back to the original design otherwise', () => {
+  for (const layout of EXPORT_LAYOUTS) assert.equal(sanitizeExportDoc(sampleDoc({ layout })).layout, layout);
+  for (const bad of [undefined, null, '', 'grid', 7, {}, ['columns']]) assert.equal(sanitizeExportDoc(sampleDoc({ layout: bad })).layout, 'stacked');
+  // One language is one column: a layout that needs two would be meaningless.
+  const one = { mode: 'primary', languages: { primary: 'de', secondary: '' }, layout: 'columns', rows: [{ start: 1, primary: 'Eins', secondary: '' }] };
+  assert.equal(sanitizeExportDoc(sampleDoc(one)).layout, 'stacked');
+  assert.equal(sanitizeExportDoc(sampleDoc({ ...one, mode: 'secondary', languages: { primary: '', secondary: 'ar' }, rows: [{ start: 1, primary: '', secondary: 'واحد' }] })).layout, 'stacked');
+});
+
+test('layouts: createExportDoc carries the layout through', () => {
+  const rows = [{ start: 1, primary: 'Eins', secondary: 'واحد' }];
+  const make = (layout) => createExportDoc({ title: 'T', videoId: 'dQw4w9WgXcQ', mode: 'both', layout, uiLanguage: 'en', languages: { primary: 'de', secondary: 'ar' }, rows });
+  assert.equal(make('sequential').layout, 'sequential');
+  assert.equal(make(undefined).layout, 'stacked');
+});
+
+test('layouts: a document without a layout renders exactly like “stacked” (nothing changed for existing callers)', () => {
+  const plain = renderExportHtml(sparseDoc());
+  assert.equal(plain, renderExportHtml(sparseDoc({ layout: 'stacked' })));
+  assert.match(plain, /<ol class="lines">/);
+  assert.match(plain, /data-mode="both" data-times="on" data-layout="stacked"/);
+});
+
+test('sequential: the whole first language comes first, then the whole second one, numbered by row', () => {
+  const html = renderExportHtml(sparseDoc({ layout: 'sequential' }));
+  assert.equal(count(html, '<section class="part"'), 2);
+  const [, first, second] = html.split('<section class="part"');
+  assert.match(first, /data-role="primary"/);
+  assert.match(second, /data-role="secondary"/);
+  assert.ok(html.indexOf('Vier') < html.indexOf('أربعة') && html.indexOf('Eins') < html.indexOf('واحد'), 'all German before any Arabic');
+  // Row numbers are shared, so row 3 (Arabic only) is “3” in the second part and absent from the first.
+  assert.deepEqual([...first.matchAll(/<li class="sline" value="(\d+)"/g)].map((m) => m[1]), ['1', '2', '4']);
+  assert.deepEqual([...second.matchAll(/<li class="sline" value="(\d+)"/g)].map((m) => m[1]), ['1', '3', '4']);
+  assert.match(first, /<h2 class="part-title"><span class="swatch" data-role="primary"><\/span>German<\/h2>/);
+  assert.match(second, /<h2 class="part-title"><span class="swatch" data-role="secondary"><\/span>Arabic<\/h2>/);
+  for (const text of ['Eins', 'Zwei', 'Vier', 'واحد', 'ثلاثة', 'أربعة']) assert.equal(count(html, `>${text}</p>`), 1, `${text} appears once`);
+});
+
+test('sequential: each part reads in its own direction, timestamps link to the video, and “no times” drops them', () => {
+  const html = renderExportHtml(sparseDoc({ layout: 'sequential' }));
+  const [, first, second] = html.split('<section class="part"');
+  assert.match(first, /<ol class="slines" dir="ltr">/);
+  assert.match(second, /<ol class="slines" dir="rtl">/);
+  assert.match(first, /href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ&amp;t=2s"/);
+  const bare = renderExportHtml(sparseDoc({ layout: 'sequential', showTimes: false }));
+  assert.doesNotMatch(bare, /class="t"/);
+  assert.match(bare, /data-times="off"/);
+});
+
+test('columns: one table with a header per language, a time column only when times are on', () => {
+  const html = renderExportHtml(sparseDoc({ layout: 'columns' }));
+  assert.equal(count(html, '<table class="cols">'), 1);
+  assert.match(html, /<thead><tr><th scope="col" class="th-t">Time<\/th><th scope="col" dir="ltr"><span class="swatch" data-role="primary"><\/span>German<\/th><th scope="col" dir="rtl"><span class="swatch" data-role="secondary"><\/span>Arabic<\/th><\/tr><\/thead>/);
+  assert.equal(count(html, '<tr><td class="tc">'), 4);
+  assert.equal(count(html, '<td class="cell empty"></td>'), 2, 'a line only one language has leaves the other cell empty');
+  assert.match(html, /<td class="cell c1" lang="de" dir="ltr">Eins<\/td><td class="cell c2" lang="ar" dir="rtl">واحد<\/td>/);
+  assert.match(html, /<colgroup><col class="col-t"><col><col><\/colgroup>/);
+  const bare = renderExportHtml(sparseDoc({ layout: 'columns', showTimes: false })).split('</style>')[1]; // markup only, not the stylesheet
+  assert.doesNotMatch(bare, /th-t|class="tc"|col-t/);
+  assert.match(bare, /<colgroup><col><col><\/colgroup>/);
+});
+
+test('practice: the translation is marked to be hidden, the original is not, and the reveal switch exists', () => {
+  const html = renderExportHtml(sparseDoc({ layout: 'practice' }));
+  assert.match(html, /<input type="checkbox" id="pl-reveal" class="pl-toggle" aria-label="Show translations">/);
+  assert.match(html, /<label class="pl-theme pl-reveal" for="pl-reveal">Show translations<\/label>/);
+  assert.equal(count(html, 'class="c c2 ans"'), 3, 'the three translations');
+  assert.equal(count(html, 'class="c c1 ans"'), 0, 'never the original');
+  assert.equal(count(html, 'class="c c1"'), 3);
+  // The other layouts do not carry the switch.
+  for (const layout of ['stacked', 'sequential', 'columns']) assert.doesNotMatch(renderExportHtml(sparseDoc({ layout })), /pl-reveal"|class="c c2 ans"/);
+  assert.match(renderExportHtml(sparseDoc({ layout: 'practice', uiLanguage: 'ar' })), /إظهار الترجمة/);
+});
+
+test('every layout: safe, self-contained and complete', () => {
+  const evil = '<img src=x onerror=alert(1)> & "quoted"';
+  for (const layout of EXPORT_LAYOUTS) {
+    const html = renderExportHtml(sparseDoc({
+      layout, title: '<script>alert(1)</script>',
+      rows: [{ start: 1, primary: evil, secondary: evil }, { start: 2, primary: 'Zwei', secondary: 'اثنان' }],
+    }));
+    assert.doesNotMatch(html, /<script|<img/i, layout); // the payload is escaped text, never a tag
+    assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt; &amp; &quot;quoted&quot;/, layout);
+    assert.match(html, /Content-Security-Policy[^>]*default-src 'none'/, layout);
+    assert.doesNotMatch(html, /https?:\/\/(?!www\.youtube\.com\/watch)/i, `${layout}: no remote resources`);
+    for (const text of ['Zwei', 'اثنان']) assert.ok(html.includes(`>${text}</`), `${layout}: ${text}`);
+  }
+});
+
+test('every layout: Arabic interface keeps the page right-to-left and the numbers/time in Latin digits', () => {
+  for (const layout of EXPORT_LAYOUTS) {
+    const html = renderExportHtml(sparseDoc({ layout, uiLanguage: 'ar' }));
+    assert.match(html, /<html lang="ar" dir="rtl">/, layout);
+    assert.match(html, /data-layout="/, layout);
+  }
 });

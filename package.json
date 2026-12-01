@@ -1,0 +1,28 @@
+{
+  "name": "polylingo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PolyLingo — dual subtitles for language learning (Chrome / Edge / Firefox, Manifest V3)",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.mjs",
+    "lint:ext": "npm run build && web-ext lint --source-dir dist/firefox --warnings-as-errors=false",
+    "check": "npm test && npm run typecheck && npm run verify:dist && npm run lint:ext",
+    "e2e": "python3 tests/e2e/pages_e2e.py",
+    "verify:dist": "npm run build && PL_ROOT=dist/chrome node --test tests/content-boot.test.js tests/pages.ui.test.js"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.9",
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.3",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "web-ext": "^10.8.0"
+  }
+}
