@@ -19,6 +19,7 @@
     !PL.createExportControl ||
     !PL.createExportDoc ||
     !PL.renderExportHtml ||
+    !PL.buildSrt ||
     !PL.PlayerButton ||
     !PL.createPlayerMenu ||
     !PL.createLoopBadge ||
@@ -3348,8 +3349,8 @@ ${PL.PLAYER_MENU_CSS}
     }
     // ---- [PolyLingo 0.8] subtitle export ---------------------------------------
     /**
-     * Build the export document for the viewer's choice and deliver it.
-     * `html` downloads straight away; `pdf` asks the service worker to open the print preview.
+     * Build the export for the viewer's choice and deliver it.
+     * `html` and `srt` download straight away; `pdf` asks the service worker to open the print preview.
      * @param {{format:string, mode:string, showTimes:boolean}} request  (comes from our own widget, still validated)
      * @returns {Promise<{ok:boolean, reason?:string}>}
      */
@@ -3366,7 +3367,7 @@ ${PL.PLAYER_MENU_CSS}
       // The panel only offers loaded languages, but the state may have changed since it was drawn.
       if ((mode !== `secondary` && !primary) || (mode !== `primary` && !secondary))
         return { ok: !1, reason: `notLoaded` };
-      const rows = PL.buildExportRows({
+      const tracks = {
         mode,
         scenes: timeline.scenes,
         primary: primary && {
@@ -3377,7 +3378,35 @@ ${PL.PLAYER_MENU_CSS}
           cues: secondary.index.cues,
           offset: this.settings.timing.secondaryOffsetMs / 1e3,
         },
-      });
+      };
+      const languages = {
+        primary: this.primary.language,
+        secondary: this.secondary.language,
+      };
+      // [PolyLingo SRT] A subtitle file needs the cues' end times too, so it skips the study-sheet rows.
+      if (request.format === `srt`) {
+        const srt = PL.buildSrt(tracks);
+        if (srt.count === 0) return { ok: !1, reason: `empty` };
+        try {
+          PL.downloadTextFile(
+            document,
+            PL.buildSrtFileName({
+              title: document.title,
+              videoId: this.videoId,
+              mode,
+              languages,
+            }),
+            srt.text,
+            `application/x-subrip`,
+          );
+        } catch (error) {
+          console.error(`[PolyLingo] SRT export failed`, error);
+          return { ok: !1, reason: `failed` };
+        }
+        overlay.toast(PL.exportText(uiLanguage, `srtSaved`));
+        return { ok: !0 };
+      }
+      const rows = PL.buildExportRows(tracks);
       const doc = PL.createExportDoc({
         title: document.title,
         videoId: this.videoId,
@@ -3385,7 +3414,7 @@ ${PL.PLAYER_MENU_CSS}
         layout: this.settings.exportLayout,
         showTimes: request.showTimes !== !1,
         uiLanguage,
-        languages: { primary: this.primary.language, secondary: this.secondary.language },
+        languages,
         rows,
       });
       // No rows is "nothing to export"; rows that the validator refused are over the size limits.

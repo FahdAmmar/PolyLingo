@@ -37,7 +37,9 @@
   const { formatClock } = nodeRequire ? nodeRequire('./scene-timeline.js') : globalThis.PolyLingoFeatures;
 
   const EXPORT_MODES = Object.freeze(['both', 'primary', 'secondary']);
-  const EXPORT_FORMATS = Object.freeze(['html', 'pdf']);
+  /** What the export panel can ask for. `html` and `pdf` are the study sheet; `srt` is a subtitle file
+   *  (built by export-srt.js, which needs start AND end times, so it does not go through the sheet rows). */
+  const EXPORT_FORMATS = Object.freeze(['html', 'pdf', 'srt']);
 
   /**
    * How a "both languages" document is arranged. `stacked` is the original design: every line with its
@@ -131,6 +133,10 @@
 
   function isLanguageCode(value) {
     return typeof value === 'string' && value.length <= 20 && LANGUAGE_CODE.test(value);
+  }
+
+  function isVideoId(value) {
+    return typeof value === 'string' && VIDEO_ID.test(value);
   }
 
   function isRtlLanguage(code) {
@@ -629,6 +635,8 @@ ${body}
     exportDocMessages: MESSAGES,
     normalizeText,
     escapeHtml,
+    isLanguageCode,
+    isVideoId,
     isRtlLanguage,
     languageName,
     cleanVideoTitle,

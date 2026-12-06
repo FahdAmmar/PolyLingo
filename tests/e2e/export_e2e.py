@@ -150,6 +150,15 @@ def download(page, action, path):
     dl.save_as(path)
     return dl.suggested_filename, open(path, encoding='utf-8').read()
 
+def download_srt(page, path):
+    """The SRT button: returns the suggested name, the raw bytes and the lines (BOM removed, CRLF split)."""
+    with page.expect_download() as info:
+        page.locator('button[data-action=srt]').click()
+    dl = info.value
+    dl.save_as(path)
+    raw = open(path, 'rb').read()
+    return dl.suggested_filename, raw, raw.decode('utf-8-sig').split('\r\n')
+
 def pick(page, mode):
     page.locator(f'.ex-opt input[value={mode}]').check()
 
@@ -170,7 +179,17 @@ with sync_playwright() as p:
     check('S1 default selection is both, timestamps on',
           page.locator('.ex-opt input[value=both]').is_checked() and page.locator('.ex-opt input[type=checkbox]').is_checked())
     check('S1 aria: toggle is a popup button, expanded', page.locator('.ex-btn').get_attribute('aria-expanded') == 'true')
-    page.screenshot(path=OUT + '/panel-en.png', clip={'x': 640, 'y': 20, 'width': 480, 'height': 400})
+    check('S1 the SRT button sits in the same row of actions as HTML and PDF',
+          page.locator('.ex-actions').count() == 1
+          and page.locator('.ex-actions button').all_inner_texts() == ['Download HTML', 'Save as PDF', 'Download SRT'])
+    html_box, pdf_box, srt_box = [page.locator(f'.ex-actions button[data-action={a}]').bounding_box() for a in ('html', 'pdf', 'srt')]
+    check('S1 HTML and PDF share a row; SRT has a full-width row of its own right under them',
+          abs(html_box['y'] - pdf_box['y']) < 2 and srt_box['y'] > html_box['y'] + html_box['height'] - 2
+          and abs(srt_box['width'] - (pdf_box['x'] + pdf_box['width'] - html_box['x'])) < 4, f'{html_box} {pdf_box} {srt_box}')
+    srt_box, menu_box = page.locator('button[data-action=srt]').bounding_box(), page.locator('.pm').bounding_box()
+    check('S1 opening the panel scrolls it into view: the SRT button is inside the menu without scrolling by hand',
+          srt_box['y'] >= menu_box['y'] and srt_box['y'] + srt_box['height'] <= menu_box['y'] + menu_box['height'], f'{srt_box} {menu_box}')
+    page.screenshot(path=OUT + '/panel-en.png', clip={'x': 640, 'y': 20, 'width': 480, 'height': 600})
 
     # keyboard isolation: arrows inside the panel must not reach the player's own key handler
     page.evaluate('window.__keys = []')
@@ -216,6 +235,29 @@ with sync_playwright() as p:
     check('S1 timestamp choice is kept in the session', not page.locator('.ex-opt input[type=checkbox]').is_checked())
     page.locator('.ex-opt input[type=checkbox]').check(); page.keyboard.press('Escape')
 
+    # --- SRT: one file with both languages, or either language alone. Timestamps are switched OFF for the
+    #     first download: they belong to the study sheet, and the cue times must be there regardless.
+    open_panel(page); pick(page, 'both'); page.locator('.ex-opt input[type=checkbox]').uncheck()
+    name, raw, srt = download_srt(page, OUT + '/both.srt')
+    check('S1 srt file name (both)', name == 'Deutsch lernen Im Café bestellen - en-de.srt', name)
+    check('S1 srt is UTF-8 with a BOM and CRLF line ends only', raw[:3] == b'\xef\xbb\xbf' and raw.count(b'\n') == raw.count(b'\r\n'))
+    check('S1 srt first cue: first language on top, translation below, real start and end (timestamps option off)',
+          srt[:5] == ['1', '00:00:00,500 --> 00:00:03,000', 'Good morning! What would you like to order?', 'Guten Morgen! Was möchten Sie bestellen?', ''], str(srt[:5]))
+    check('S1 srt: six cues, and the German-only line is a cue of its own', sum('-->' in l for l in srt) == 6
+          and srt[-4:] == ['6', '00:00:15,000 --> 00:00:17,000', 'Vielen Dank, auf Wiedersehen!', ''], str(srt[-4:]))
+    check('S1 srt keeps the subtitle text as received (no escaping, no extra lines)',
+          'Anything to eat? We have <b>fresh</b> cake & cookies.' in srt and 'Etwas zu essen? Wir haben frischen Kuchen & Kekse.' in srt)
+    check('S1 srt panel closes and the toast confirms', not page.locator('.ex-pop').is_visible() and 'saved as SRT' in page.locator('.toast').inner_text())
+    open_panel(page); pick(page, 'primary')
+    name, raw, srt = download_srt(page, OUT + '/primary.srt')
+    text = '\n'.join(srt)
+    check('S1 srt first language only: english cues with their own times', name.endswith('- en.srt') and 'Good morning' in text and 'Guten' not in text and text.count('-->') == 5, name)
+    open_panel(page); pick(page, 'secondary')
+    name, raw, srt = download_srt(page, OUT + '/secondary.srt')
+    text = '\n'.join(srt)
+    check('S1 srt second language only: german cues, six of them', name.endswith('- de.srt') and 'Guten Morgen' in text and 'Good morning' not in text and text.count('-->') == 6, name)
+    open_panel(page); pick(page, 'both'); page.locator('.ex-opt input[type=checkbox]').check(); page.keyboard.press('Escape')
+
     # --- the saved document in a plain browser tab (no extension): layout, themes, mobile, print
     doc = ctx.new_page()
     doc.goto('file://' + OUT + '/both.html')
@@ -255,7 +297,15 @@ with sync_playwright() as p:
     labels = page.locator('.ex-opt span').all_inner_texts()
     check('S2 panel labels (ar)', labels == ['اللغتان معاً', 'الألمانية فقط', 'العربية فقط', 'إضافة الأوقات'], str(labels))
     check('S2 panel is right-to-left', page.locator('.ex-body').get_attribute('dir') == 'rtl')
-    page.screenshot(path=OUT + '/panel-ar.png', clip={'x': 640, 'y': 20, 'width': 480, 'height': 400})
+    check('S2 the SRT button in Arabic, next to HTML and PDF',
+          page.locator('.ex-actions button').all_inner_texts() == ['تنزيل HTML', 'حفظ كـ PDF', 'تنزيل SRT'])
+    page.screenshot(path=OUT + '/panel-ar.png', clip={'x': 640, 'y': 20, 'width': 480, 'height': 600})
+    name, raw, srt = download_srt(page, OUT + '/de-ar.srt')
+    check('S2 srt file name (german + arabic)', name == 'Deutsch lernen Im Café bestellen - de-ar.srt', name)
+    check('S2 srt: German on top, Arabic below, Arabic intact',
+          srt[:5] == ['1', '00:00:00,600 --> 00:00:03,000', 'Guten Morgen! Was möchten Sie bestellen?', 'صباح الخير! ماذا تريد أن تطلب؟', ''], str(srt[:5]))
+    check('S2 srt toast in Arabic', 'تم حفظ الترجمة بصيغة SRT' in page.locator('.toast').inner_text())
+    open_panel(page)
 
     with ctx.expect_page() as new_page:
         page.locator('button[data-action=pdf]').click()
@@ -304,6 +354,9 @@ with sync_playwright() as p:
     check('S3 same language twice: only the first language is offered', states == [['both', True, False], ['primary', False, True], ['secondary', True, False]], str(states))
     name, html = download(page, 'html', OUT + '/single.html')
     check('S3 export still works for the available language', html.count('<li class="line" data-flow=') == 5 and name.endswith('- en.html'), name)
+    open_panel(page)
+    name, raw, srt = download_srt(page, OUT + '/single.srt')
+    check('S3 srt works for the one available language', name.endswith('- en.srt') and sum('-->' in l for l in srt) == 5, name)
 
     ctx.close()
 

@@ -4,8 +4,9 @@
  * The on-video widget that exports the subtitles:   [download icon]
  * Clicking it opens a small panel:
  *   Languages   (o) both   ( ) first language only   ( ) second language only
- *   [x] Include timestamps
+ *   [x] Include timestamps        (study sheet only: SRT cues always carry their own times)
  *   [Download HTML]  [Save as PDF]
+ *   [Download SRT]                (a subtitle file for video players; follows the language choice)
  *
  * Built with DOM APIs only (no innerHTML): YouTube enforces Trusted Types, and it also leaves no
  * injection surface. Keys typed inside the panel never reach YouTube's hotkeys (arrows seek,
@@ -46,9 +47,13 @@
       html: 'Download HTML',
       pdf: 'Save as PDF',
       pdfHint: 'PDF opens a preview and the print dialog. Choose “Save as PDF” as the printer.',
+      srt: 'Download SRT',
+      srtHintBoth: 'SRT is for video players: first language on top, translation below. The timestamps option does not apply.',
+      srtHintOne: 'SRT is for video players. The timestamps option does not apply.',
       busy: 'Preparing…',
       text: {
         htmlSaved: 'Subtitles saved as HTML',
+        srtSaved: 'Subtitles saved as SRT',
         pdfOpened: 'PDF preview opened — choose “Save as PDF”',
         notReady: 'The subtitles are not loaded yet',
         notLoaded: 'Load subtitles first: nothing to export',
@@ -70,9 +75,13 @@
       html: 'تنزيل HTML',
       pdf: 'حفظ كـ PDF',
       pdfHint: 'يفتح PDF معاينة ونافذة الطباعة. اختر «حفظ كـ PDF» كطابعة.',
+      srt: 'تنزيل SRT',
+      srtHintBoth: 'SRT لمشغّلات الفيديو: اللغة الأولى فوق وترجمتها تحتها. خيار الأوقات لا ينطبق عليه.',
+      srtHintOne: 'SRT لمشغّلات الفيديو. خيار الأوقات لا ينطبق عليه.',
       busy: 'جارٍ التجهيز…',
       text: {
         htmlSaved: 'تم حفظ الترجمة بصيغة HTML',
+        srtSaved: 'تم حفظ الترجمة بصيغة SRT',
         pdfOpened: 'فُتحت معاينة PDF — اختر «حفظ كـ PDF»',
         notReady: 'الترجمة لم تُحمَّل بعد',
         notLoaded: 'لا توجد ترجمة محمّلة للتصدير',
@@ -126,6 +135,8 @@
 .ex-text-btn:hover:not(:disabled) { background: rgba(255,255,255,.16); }
 .ex-text-btn:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
 .ex-text-btn:disabled { opacity: .5; cursor: default; }
+/* SRT is the third action: it always takes a full row of its own, under HTML and PDF, in every language. */
+.ex-srt { flex: 1 1 100%; }
 .ex-primary { background: #2dd4bf; border-color: #2dd4bf; color: #04211c; }
 .ex-primary:hover:not(:disabled) { background: #5eead4; border-color: #5eead4; }
 .ex-hint { margin: 0; font-size: 12px; line-height: 1.45; color: #aab2c5; }
@@ -153,7 +164,7 @@
 
   /**
    * @param {Document} doc
-   * @param {{onAction:(request:{format:'html'|'pdf', mode:'both'|'primary'|'secondary', showTimes:boolean})
+   * @param {{onAction:(request:{format:'html'|'pdf'|'srt', mode:'both'|'primary'|'secondary', showTimes:boolean})
    *            =>(Promise<{ok:boolean,reason?:string}>|{ok:boolean,reason?:string})}} options
    *   A failed result keeps the panel open and shows the reason; success closes it.
    */
@@ -211,11 +222,15 @@
     const pdfButton = createNode(doc, 'button', 'ex-text-btn ex-primary');
     pdfButton.type = 'button';
     pdfButton.dataset.action = 'pdf';
-    actions.append(htmlButton, pdfButton);
+    const srtButton = createNode(doc, 'button', 'ex-text-btn ex-srt');
+    srtButton.type = 'button';
+    srtButton.dataset.action = 'srt';
+    actions.append(htmlButton, pdfButton, srtButton);
 
     const hint = createNode(doc, 'p', 'ex-hint');
+    const srtHint = createNode(doc, 'p', 'ex-hint ex-srt-hint');
 
-    body.append(title, set, timesRow, status, actions, hint);
+    body.append(title, set, timesRow, status, actions, hint, srtHint);
     pop.append(body);
     element.append(toggle, pop);
 
@@ -236,6 +251,7 @@
       busy = value;
       htmlButton.disabled = value || mode === null;
       pdfButton.disabled = value || mode === null;
+      srtButton.disabled = value || mode === null;
       if (value) status.textContent = messages().busy;
     }
 
@@ -265,6 +281,14 @@
         { capture: true, signal: outsideAbort.signal },
       );
       (mode !== null ? radios[mode].input : toggle).focus();
+      // Inside the PolyLingo menu the panel unfolds in a scrolling list taller than a small player. Bring its
+      // top into view so the language choice and every download button are in reach without hunting for them.
+      pop.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+
+    /** The SRT note says what the file will hold, so it follows the language choice. */
+    function refreshSrtHint() {
+      srtHint.textContent = mode === 'both' ? messages().srtHintBoth : messages().srtHintOne;
     }
 
     /** Keep the selection valid for what is loaded; prefer both languages, then the first. */
@@ -282,6 +306,7 @@
         radio.input.checked = key === mode;
         radio.row.toggleAttribute('data-disabled', !enabled);
       }
+      refreshSrtHint();
       setBusy(busy);
     }
 
@@ -315,7 +340,7 @@
         pop.hidden ? openPanel() : closePanel();
         return;
       }
-      if (action === 'html' || action === 'pdf') void run(action);
+      if (action === 'html' || action === 'pdf' || action === 'srt') void run(action);
     };
     element.addEventListener('click', onClick);
     // A double click on the widget must not reach YouTube (it toggles fullscreen).
@@ -326,6 +351,7 @@
       const target = event.target;
       if (target instanceof HTMLInputElement && target.type === 'radio' && target.checked) {
         mode = target.value;
+        refreshSrtHint();
         showStatus('');
       }
     };
@@ -363,6 +389,7 @@
         htmlButton.textContent = m.html;
         pdfButton.textContent = m.pdf;
         hint.textContent = m.pdfHint;
+        srtButton.textContent = m.srt;
         refreshModes();
         if (toggle.disabled) closePanel();
       },

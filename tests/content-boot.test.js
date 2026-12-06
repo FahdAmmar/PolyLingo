@@ -340,3 +340,66 @@ test('export: a one-language export stays a single column whatever the layout se
   assert.doesNotMatch(text, /<table class="cols">/);
   assert.doesNotMatch(text, /I would like a coffee please/);
 });
+
+// ---- export: the subtitle file (SRT) downloaded through the real panel ------------------------------
+async function exportSrt(mode, settings = {}) {
+  const base = { version: 1, primaryLanguage: 'de', secondaryLanguage: 'en', ...settings };
+  const p = await withCaptions({ sync: { 'polylingo.settings': base } });
+  let blob = null;
+  const names = [];
+  p.w.URL.createObjectURL = (b) => { blob = b; return 'blob:test'; };
+  p.w.URL.revokeObjectURL = () => {};
+  p.w.document.addEventListener('click', (e) => { if (e.target.download) names.push(e.target.download); }, true);
+  const root = p.root();
+  root.querySelector('.fab').click();
+  await waitFor(() => root.querySelector('[data-action="toggle"]'), { label: 'export entry in the menu' });
+  root.querySelector('[data-action="toggle"]').click();
+  if (mode) (await waitFor(() => root.querySelector(`input[type="radio"][value="${mode}"]`), { label: 'mode option' })).click();
+  root.querySelector('[data-action="srt"]').click();
+  await waitFor(() => blob, { label: 'the SRT file' });
+  const buffer = await new Promise((resolve, reject) => {
+    const reader = new p.w.FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  });
+  const bytes = new Uint8Array(buffer);
+  return { p, bytes, names, type: blob.type, lines: new TextDecoder().decode(bytes).split('\r\n') };
+}
+
+test('srt: both languages — one file, the first language on top and its translation below, ASR fragments grouped', { skip }, async () => {
+  const { bytes, lines, names, type } = await exportSrt();
+  assert.deepEqual([...bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'UTF-8 byte-order mark');
+  assert.deepEqual(lines, [
+    '1', '00:00:00,000 --> 00:00:04,000', 'ich hätte gern einen Kaffee bitte', 'I would like a coffee please', '',
+    '2', '00:00:06,000 --> 00:00:08,000', 'danke schön', 'thank you', '',
+  ]);
+  assert.deepEqual(names, [`${VIDEO} - de-en.srt`]);
+  assert.match(type, /^application\/x-subrip/);
+});
+
+test('srt: first language only — its own cues, nothing of the translation', { skip }, async () => {
+  const { lines, names } = await exportSrt('primary');
+  const text = lines.join('\n');
+  assert.match(text, /ich hätte gern/);
+  assert.doesNotMatch(text, /coffee|thank you/);
+  assert.equal(lines.filter((l) => l.includes('-->')).length, 3, 'the three German cues, not the grouped scenes');
+  assert.deepEqual(names, [`${VIDEO} - de.srt`]);
+});
+
+test('srt: second language only — its own cues, nothing of the first language', { skip }, async () => {
+  const { lines, names } = await exportSrt('secondary');
+  assert.deepEqual(lines, ['1', '00:00:00,000 --> 00:00:04,000', 'I would like a coffee please', '', '2', '00:00:06,000 --> 00:00:08,000', 'thank you', '']);
+  assert.deepEqual(names, [`${VIDEO} - en.srt`]);
+});
+
+test('srt: the timing offsets from the settings are in the file', { skip }, async () => {
+  const { lines } = await exportSrt('secondary', { timing: { primaryOffsetMs: 0, secondaryOffsetMs: 1500 } });
+  assert.deepEqual(lines.filter((l) => l.includes('-->')), ['00:00:01,500 --> 00:00:05,500', '00:00:07,500 --> 00:00:09,500']);
+});
+
+test('srt: hiding a language on the video does not take it out of the file', { skip }, async () => {
+  const { lines } = await exportSrt(undefined, { visibility: { primary: true, secondary: false } });
+  assert.ok(lines.includes('I would like a coffee please'));
+  assert.ok(lines.includes('ich hätte gern einen Kaffee bitte'));
+});
