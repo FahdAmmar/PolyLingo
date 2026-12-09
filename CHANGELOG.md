@@ -2,6 +2,27 @@
 
 Dates are the build dates. Feature tags such as “PolyLingo 0.6” inside the code comments are the milestone in which a feature first appeared; the version below is the one that ships.
 
+## [0.1.2] — 2026-12-06
+
+### Fixed
+- **Subtitles in the local player now appear at the time written in the SRT file.** The player followed the video's `timeupdate` event, which fires only about four times a second, so a line could show up to 250 ms late (measured in real Chromium on a generated video: mean 161 ms, worst 251 ms). The new `features/video-clock.js` reports the time of every presented frame (`requestVideoFrameCallback`, with an animation-frame fallback) and does nothing while the video is paused. Measured the same way after the change, over several runs: mean 32–42 ms, worst 60–77 ms — one to two frames at 25 fps, about what a browser can show. Details: [docs/focus-and-timing.md](docs/focus-and-timing.md).
+- **An SRT/VTT file could lose cues.** The reader split cues at empty lines only, so a separator line holding a space or tab (common in files saved on Windows), or no separator at all, glued the next cue into the previous one's text and every later cue was lost or shifted. The reader is now line based: a cue ends at a blank line (spaces count as blank), at the next timing line, or at the end of the file; the number just before a timing line is the cue's index, not text; WebVTT `NOTE`/`STYLE`/`REGION` blocks that contain an arrow are skipped. Reproduced on 0.1.1 with a six-cue file: none of the cues was shown.
+- **Times are exact decimals.** They are computed from integer milliseconds with one division, so `00:04:16,500` is exactly `256.5`. A cue's start is never changed by the reader; an end changes only when the file's own end is missing, not after the start, or overlaps the next cue (the scene timeline needs cues that do not overlap).
+
+### Changed
+- **Focus reading no longer forces full screen.** It starts inside the player as it is (normal page, theatre mode or full screen) and follows every size change. Before, every start asked the browser for full screen and leaving full screen ended the mode.
+- The dock gains a **full-screen button** (last in the tools row; it shows whether the page is in full screen). Entering or leaving full screen, by the button, by YouTube's own `f`, or with Esc, never ends Focus reading.
+- **Escape leaves Focus reading** when the page is not in full screen (in full screen the browser owns Escape). It does nothing while typing in the dock's search box, while a word card is open, or while the dock's settings popover is open; those close first.
+- When Focus reading starts and the player is partly scrolled out of view, the player is brought back into view (the dock sits on its bottom edge).
+
+### Added
+- Tests: 20 more (`tests/srt-timing-exact.test.js`: the reader, the video clock with a fake video, and export → import round trips to the millisecond; four boot tests for Focus reading without full screen in `tests/content-boot.test.js`).
+- Real-browser checks that run in Chromium without loading the extension (the real scripts are run on a mock page with an in-memory `chrome`, because recent Chromium builds no longer load unpacked extensions from the command line): `tests/e2e/focus_e2e.py` (23 checks) and `tests/e2e/player_timing_e2e.py` (display latency of the local player; `--root` compares any copy, e.g. the previous release).
+
+### Notes
+- `content.js` and the other built files are still patched in place (see 0.1.1 notes); the 0.1.2 edits there are the focus toggle, the Escape handler and the dock wiring.
+- Not changed, and worth knowing: the YouTube export writes the first language's cue times for each scene in "both languages" mode, with the translation under it; the translation's own start and end are not written. A file whose own times are shifted against the video (made for another cut) still needs a manual offset, which the local player does not have yet.
+
 ## [0.1.1] — 2026-12-03
 
 ### Added

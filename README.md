@@ -1,121 +1,128 @@
+<div align="center">
+
+# 🌐 PolyLingo
+
+**Dual subtitles for learning languages on YouTube — private, no account.**
+
+![Version](https://img.shields.io/badge/version-0.1.2-2dd4bf?style=flat-square)
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
+![No account](https://img.shields.io/badge/account-not%20needed-success?style=flat-square)
+![No tracking](https://img.shields.io/badge/tracking-none-success?style=flat-square)
+
+[Arabic version](README.ar.md) · [Changelog](CHANGELOG.md) · [More docs](docs/)
+
+</div>
+
+---
+
+## 🛠 Technologies Used
+
+| | |
+|---|---|
+| **Browsers** | ![Chrome](https://img.shields.io/badge/Chrome-117+-4285F4?style=flat-square&logo=googlechrome&logoColor=white) ![Edge](https://img.shields.io/badge/Edge-Chromium-0078D7?style=flat-square&logo=microsoftedge&logoColor=white) ![Firefox](https://img.shields.io/badge/Firefox-140+-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white) |
+| **Language** | ![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=flat-square&logo=javascript&logoColor=black) ![TypeScript](https://img.shields.io/badge/TypeScript-type%20checking-3178C6?style=flat-square&logo=typescript&logoColor=white) |
+| **Interface** | ![Preact](https://img.shields.io/badge/Preact-popup%20%26%20settings-673AB8?style=flat-square&logo=preact&logoColor=white) ![Vite](https://img.shields.io/badge/Vite-UI%20build-646CFF?style=flat-square&logo=vite&logoColor=white) ![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white) ![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white) |
+| **Build & tests** | ![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=flat-square&logo=nodedotjs&logoColor=white) ![esbuild](https://img.shields.io/badge/esbuild-release%20build-FFCF00?style=flat-square&logo=esbuild&logoColor=black) ![web-ext](https://img.shields.io/badge/web--ext-lint-FF7139?style=flat-square&logo=firefoxbrowser&logoColor=white) ![Playwright](https://img.shields.io/badge/Playwright-browser%20checks-2EAD33?style=flat-square&logo=playwright&logoColor=white) |
+
+---
+
+## 📸 Screenshots
+
 <p align="center">
-  <img src="icons/icon128.png" alt="PolyLingo logo" width="96" height="96">
+  <img src="docs/images/youtube-dual-subtitles.jpg" width="760" alt="Two subtitle lines over a YouTube video: the German original in white and the Arabic translation in green">
+  <br><em>Two subtitle lines over the video: the language you learn, and your own language below it.</em>
 </p>
 
-<h1 align="center">PolyLingo</h1>
-
 <p align="center">
-  <strong>Learn languages with dual subtitles on YouTube.</strong><br>
-  Private, account-free, and built for real practice.
+  <img src="docs/images/youtube-focus-reading.jpg" width="760" alt="Focus reading: the full transcript on the left, the video and playback controls on the right">
+  <br><em>Focus reading: the whole transcript next to the video. The current sentence is highlighted.</em>
 </p>
 
-## Technologies Used
+| Pick your two languages | Export the subtitles |
+|:---:|:---:|
+| <img src="docs/images/popup-language-toggle.png" width="260" alt="The PolyLingo popup with primary and secondary language menus"> | <img src="docs/images/export-panel-en.png" width="360" alt="The export panel with HTML, PDF and SRT buttons"> |
 
-![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)
-![Edge](https://img.shields.io/badge/Edge-supported-0078D7?logo=microsoftedge&logoColor=white)
-![Firefox](https://img.shields.io/badge/Firefox-140%2B-FF7139?logo=firefoxbrowser&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?logo=javascript&logoColor=black)
-![Preact](https://img.shields.io/badge/Preact-UI-673AB8?logo=preact&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
-![esbuild](https://img.shields.io/badge/esbuild-bundler-FFCF00?logo=esbuild&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-checkJs-3178C6?logo=typescript&logoColor=white)
-![Playwright](https://img.shields.io/badge/Playwright-E2E-2EAD33?logo=playwright&logoColor=white)
+> The first two screenshots were taken on real YouTube. The other two were taken in Chromium with a test page standing in for YouTube.
 
-[![Version](https://img.shields.io/badge/version-0.1.1-blue)](CHANGELOG.md)
-[![Privacy](https://img.shields.io/badge/privacy-no%20tracking-2dd4bf)](#privacy)
+---
 
-## Screenshots
+## 📖 About the Project
 
-> Screenshots show the real extension running in Chromium on a mock YouTube page used for testing.
+**PolyLingo** is a browser extension that shows **two subtitle lines at once** on YouTube: the language you are learning, and your own language right below it.
 
-| Dual-subtitle export panel | Popup — turn a language on/off |
-| --- | --- |
-| ![Export panel in English](docs/images/export-panel-en.png) | ![Popup language toggle](docs/images/popup-language-toggle.png) |
-| **Settings — languages** | **Export layout — original, then translation** |
-| ![Language switches in settings](docs/images/settings-language-switches.png) | ![Sequential export layout](docs/images/export-layout-sequential.png) |
-| **Exported study sheet** | **Focused reading mode** |
-| ![Exported study sheet in dark mode](docs/images/export-doc-dark.png) | ![Focused reading mode](docs/images/range-loop-focus.png) |
+Learning from videos is great, but it is hard to keep up: you see only one language, a sentence disappears before you understand it, and the new words you meet are easy to forget. PolyLingo helps with that:
 
-## About the Project
+- 🗣️ **Dual subtitles** over the video, each line with its own style, and you can drag them where you like.
+- 📖 **Focus reading** shows the full transcript next to the video, with search. It works in the normal player and in full screen.
+- 🔁 **Sentence by sentence**: go to the previous or next sentence, repeat the current one, or loop a part of the video.
+- 🔎 **Click any word** to hear it, see its meaning, and save the word or the whole sentence.
+- 🧠 **Practice & review**: saved words come back at the right time (spaced repetition) as fill-in-the-blank or dictation exercises. Export them to Anki or CSV.
+- 📤 **Export** the subtitles as HTML, PDF, or SRT.
+- 🎞️ **Local video player**: use your own video with your own `.srt` or `.vtt` subtitle files.
 
-**PolyLingo** is a browser extension that shows **two subtitle lines at once** on YouTube: the language you are learning and a language you already understand. Instead of pausing to look words up, you learn from real videos with context right in front of you.
+**Your privacy comes first.** There is no account and no tracking. The subtitles come from YouTube's own caption tracks (uploaded or auto-translated by YouTube), so your texts are not sent to any other service. Your words and progress stay in your browser. The only permissions are `storage` and `unlimitedStorage`; the optional Wiktionary dictionary asks for one extra permission only if you turn it on.
 
-It reads the subtitle tracks YouTube already provides — manual or auto-generated — so no text is sent to third-party translation services. There is no account, no tracking, and everything you save stays in your browser.
+---
 
-### What you can do
+## 🚀 How to Use
 
-- 🎬 **Dual subtitles** — two independently styleable lines with drag-and-drop positioning and keyboard shortcuts.
-- 🔁 **Scene tools** — navigate scenes, replay them, and loop any A–B range.
-- 🔤 **Smart word card** — click a word for pronunciation, on-device translation, and optional Wiktionary definitions.
-- 🧠 **Spaced-repetition review** — practice saved words with recall and dictation modes.
-- 📤 **Study exports** — Anki, CSV, printable worksheets, HTML/PDF study sheets, and SRT subtitle files.
-- 📊 **Local progress** — watch time, saved items, replays, reviews, and your day streak.
-- 📺 **Local video player** — use the same learning tools with your own SRT/VTT files.
-- 🔒 **Privacy-first** — no account, no tracking, and no data sent without your explicit action.
+### 1. Install
 
-<a id="privacy"></a>
+PolyLingo is not in the browser stores yet, so you load it from the project folder.
 
-> **Privacy note:** The extension requests only `storage` and `unlimitedStorage`. The optional Wiktionary dictionary is off by default and asks for permission only when you enable it.
+**Chrome or Edge**
 
-## How to Use
+1. Download this project and unzip it.
+2. Open `chrome://extensions` (in Edge: `edge://extensions`).
+3. Turn on **Developer mode**.
+4. Click **Load unpacked** and choose the folder that contains `manifest.json`.
+5. Pin the PolyLingo icon to the toolbar.
 
-### 1. Install the extension
+**Firefox 140 or newer** (the Firefox build has not been tested in a real Firefox yet)
 
-To run PolyLingo from source, load it as an unpacked extension.
-
-**Chrome / Edge**
-
-1. Download or clone this repository.
-2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
-3. Click **Load unpacked** and select the project folder.
-
-**Firefox 140+**
-
-1. Run `npm install` and then `npm run build`.
+1. In the project folder run `npm install`, then `npm run build`.
 2. Open `about:debugging#/runtime/this-firefox`.
-3. Click **Load Temporary Add-on** and select `dist/firefox/manifest.json`.
+3. Click **Load Temporary Add-on** and choose `dist/firefox/manifest.json`.
 
-### 2. Open a YouTube video
+### 2. Choose your languages
 
-Go to any YouTube video with captions or subtitles. Two subtitle lines appear above the player: your target language and the language you understand.
+1. Open a YouTube video that has captions (uploaded or auto-generated).
+2. Click the PolyLingo icon.
+3. Set **Primary** to the language you are learning and **Secondary** to your own language. The arrow button swaps them, and the eye button hides one of them.
+4. The two subtitle lines appear over the video. If they do not, click **Retry subtitles** in the popup.
 
-### 3. Choose your languages
+### 3. Learn
 
-Click the PolyLingo icon in the toolbar and select the primary (target) and secondary (native) language. Use the eye buttons to hide one language — at least one always stays visible.
-
-### 4. Learn while you watch
-
-- Click any word in the subtitles to open the **smart word card** and save it with its context.
-- Open the **PolyLingo menu** in the player bar for scenes, range loop, export, and shortcuts.
-- Use the **focused reading panel** for the full transcript with search.
-
-### 5. Review and export
-
-Open the popup and click **Practice & review** to:
-
-- Review saved words with spaced repetition (recall and dictation).
-- Track your local progress.
-- Export to Anki, CSV, a printable worksheet, HTML/PDF, or SRT.
-
-### Optional: local video player
-
-Open **Practice & review → Local video player** to watch a local video with SRT/VTT subtitle files and use the same learning tools offline.
+| I want to… | Do this |
+|---|---|
+| Look up or save a word | Click the word in the subtitles, then use the buttons on the card |
+| Move between sentences | Press `A` (previous), `S` (repeat), or `D` (next) |
+| Read the full transcript | Press `Ctrl+Shift+F` (or `Alt+Shift+F`), or open the **PolyLingo** button in the player bar and choose **Focus reading**. Leave with `Esc` or the ✕ button. The dock has a full-screen button |
+| Repeat a part of the video | PolyLingo menu in the player bar → **Repeat a range** |
+| Download the subtitles | PolyLingo menu → **Export subtitles** → **Download HTML**, **Save as PDF**, or **Download SRT** |
+| Practice saved words | PolyLingo icon → **Practice & review** |
+| Use your own video | **Practice & review** → **Local video player**, then pick a video and one or two subtitle files |
+| Change a shortcut | PolyLingo menu in the player bar → **Shortcuts** |
 
 <details>
-<summary><strong>Build from source</strong></summary>
-
-Requirements: Node.js 20+ and a Chromium browser (Chrome 117+) or Firefox 140+.
+<summary><b>For developers</b></summary>
 
 ```bash
-npm install        # install development tools
-npm test           # run the test suite
-npm run typecheck  # type-check the newer modules
-npm run build      # build dist/chrome, dist/firefox, and ZIP files
-npm run check      # tests, type-check, dist checks, and extension lint
+npm install          # development tools only; nothing from node_modules is shipped
+npm test             # unit and page tests
+npm run typecheck    # type checks for the modules written in checked JavaScript
+npm run build        # creates dist/chrome, dist/firefox and the two ZIP packages
+npm run check        # tests, type check, build verification and Firefox lint
 ```
+
+More details: [CHANGELOG.md](CHANGELOG.md) · [Focus reading and exact timing](docs/focus-and-timing.md) · [Export](docs/export.md) · [Player menu](docs/player-menu.md)
 
 </details>
 
 ---
 
-**Documentation:** [Changelog](CHANGELOG.md) · [Feature notes](docs/0.1-features.md) · [Export guide](docs/export.md) · [Language visibility](docs/language-visibility.md) · [Player menu](docs/player-menu.md) · [Range loop](docs/range-loop.md)
+<div align="center">
+
+License: `UNLICENSED` (see `package.json`) · Subtitle text belongs to the video's owner.
+
+</div>

@@ -15,6 +15,6 @@
   "include": [
     "features/srs.js", "features/dictation.js", "features/stats.js", "features/vocab-tools.js", "features/subtitle-parse.js",
     "features/lookup-service.js", "features/extras-store.js", "features/channel-pairs.js", "features/display-presets.js",
-    "features/boot-extras.js", "features/export-srt.js", "scripts/*.mjs"
+    "features/boot-extras.js", "features/export-srt.js", "features/video-clock.js", "scripts/*.mjs"
   ]
 }

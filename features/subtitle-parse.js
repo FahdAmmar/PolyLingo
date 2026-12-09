@@ -5,6 +5,13 @@
  * Lenient on purpose: BOMs, CRLF, "," or "." before the milliseconds, short "01:02.500" VTT times,
  * cue ids, cue settings, NOTE/STYLE/REGION blocks, {\an8} style tags and <i>/<c.x> markup.
  * Output cues have the same shape as the YouTube ones: {id, startTime, endTime, text} in seconds.
+ *
+ * Timing contract (PolyLingo 0.1.2): a cue's START time is never changed — it is exactly the time in the
+ * file, computed from integer milliseconds, so 00:04:16,500 is 256.5 and nothing else. An END time changes
+ * only when the file itself is broken (missing, not after the start) or when it overlaps the next cue,
+ * because the scene timeline needs cues that do not overlap. The reader is line based: a cue ends at the
+ * next blank line (a line with only spaces counts as blank), at the next timing line, or at the end of the
+ * file, so a missing or "invisible" separator can no longer swallow the cues that follow it.
  */
 (function (root, factory) {
   const api = factory();
@@ -29,11 +36,12 @@
     }
   }
 
+  /** "00:04:16,500" -> 256.5. Integer milliseconds first, one division last, so the value is the exact decimal. */
   function parseTime(text) {
     const m = TIME.exec(text);
     if (!m) return NaN;
     const ms = m[4] ? Number(m[4].padEnd(3, '0')) : 0;
-    return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + ms / 1000;
+    return (Number(m[1] ?? 0) * 3600000 + Number(m[2]) * 60000 + Number(m[3]) * 1000 + ms) / 1000;
   }
 
   function cleanText(lines) {
@@ -51,6 +59,18 @@
       .slice(0, 600);
   }
 
+  const BLOCK_HEAD = /^(?:NOTE|STYLE|REGION)(?:\s|$)/;
+  const INDEX_LINE = /^\d+$/;
+
+  /** The two times of a timing line, or null when the line is not one. */
+  function timingOf(line) {
+    if (!ARROW.test(line)) return null;
+    const [from, rest] = line.split(ARROW);
+    const start = parseTime(from);
+    if (!Number.isFinite(start)) return null;
+    return { start, end: parseTime((rest ?? '').split(/\s+/)[0] ?? '') };
+  }
+
   /**
    * @param {string} text file content
    * @returns {{format:'srt'|'vtt', cues:{id:number,startTime:number,endTime:number,text:string}[], truncated:boolean}}
@@ -59,19 +79,38 @@
     if (typeof text !== 'string' || text.length > MAX_BYTES) throw new SubtitleFileError('file too large');
     const source = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     const format = /^WEBVTT/.test(source) ? 'vtt' : 'srt';
+    const lines = source.split('\n');
+    const timings = lines.map(timingOf);
     const raw = [];
     let truncated = false;
-    for (const block of source.split(/\n{2,}/)) {
-      const lines = block.split('\n');
-      const at = lines.findIndex((line) => ARROW.test(line));
-      if (at < 0 || at > 1) continue;
-      const [from, rest] = lines[at].split(ARROW);
-      const start = parseTime(from);
-      const end = parseTime((rest ?? '').split(/\s+/)[0] ?? '');
-      const body = cleanText(lines.slice(at + 1));
-      if (!Number.isFinite(start) || body === '') continue;
-      if (raw.length >= MAX_CUES) { truncated = true; break; }
-      raw.push({ startTime: start, endTime: end, text: body });
+    let atBlockStart = true;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const blank = line.trim() === '';
+      if (!timings[i]) {
+        // NOTE / STYLE / REGION blocks (WebVTT) may contain "-->" in their text: skip them whole.
+        if (atBlockStart && format === 'vtt' && BLOCK_HEAD.test(line.trim())) {
+          while (i + 1 < lines.length && lines[i + 1].trim() !== '') i++;
+        }
+        atBlockStart = blank;
+        continue;
+      }
+      const body = [];
+      let j = i + 1;
+      for (; j < lines.length; j++) {
+        if (lines[j].trim() === '' || timings[j]) break;
+        // The number on the line right before the next timing line is that cue's index, not text.
+        if (timings[j + 1] && INDEX_LINE.test(lines[j].trim())) break;
+        body.push(lines[j]);
+      }
+      const cleaned = cleanText(body);
+      const { start, end } = timings[i];
+      if (cleaned !== '') {
+        if (raw.length >= MAX_CUES) { truncated = true; break; }
+        raw.push({ startTime: start, endTime: end, text: cleaned });
+      }
+      i = j - 1;
+      atBlockStart = false;
     }
     if (raw.length === 0) throw new SubtitleFileError('no subtitles found');
     return { format, cues: normalizeCues(raw), truncated };

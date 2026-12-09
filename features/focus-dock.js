@@ -53,6 +53,8 @@
     forward10: [['path', { d: 'M19.5 12a7.5 7.5 0 1 1-2.4-5.5' }], ['path', { d: 'M20 4.5V9h-4.5' }], ['text', { x: 12, y: 15.2, 'text-anchor': 'middle', 'font-size': 7.5, 'font-weight': 700, 'data-fill': '', text: '10' }]],
     previous: [['path', { d: 'M6 5v14' }], ['path', { d: 'M19 6.5 9.5 12l9.5 5.5z', 'data-fill': '' }]],
     next: [['path', { d: 'M18 5v14' }], ['path', { d: 'M5 6.5 14.5 12 5 17.5z', 'data-fill': '' }]],
+    expand: [['path', { d: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5' }]],
+    compress: [['path', { d: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' }]],
   };
 
   const STRINGS = {
@@ -77,6 +79,8 @@
       save: 'Save sentence',
       autoPause: 'Pause after each sentence',
       reveal: 'Reveal or hide the hidden line',
+      fullscreen: 'Full screen',
+      exitFullscreen: 'Exit full screen',
       play: 'Play',
       pause: 'Pause',
       back10: 'Back 10 seconds',
@@ -126,6 +130,8 @@
       save: 'حفظ الجملة',
       autoPause: 'إيقاف مؤقت بعد كل جملة',
       reveal: 'إظهار السطر المخفي أو إخفاؤه',
+      fullscreen: 'ملء الشاشة',
+      exitFullscreen: 'الخروج من ملء الشاشة',
       play: 'تشغيل',
       pause: 'إيقاف مؤقت',
       back10: 'رجوع 10 ثوانٍ',
@@ -321,7 +327,7 @@
      *          onTogglePlay:()=>void, onSkip:(seconds:number)=>void, onSeek:(time:number)=>void, onSpeed:(rate:number)=>void,
      *          onSearch:(query:string)=>void, onSearchStep:(direction:1|-1)=>void, onSearchCommit:()=>void,
      *          onPrefs:(patch:object)=>void, onCopy:()=>void, onSave:()=>void, onReveal:()=>void,
-     *          onClearCache:()=>Promise<void>|void, onResetPanel:()=>void,
+     *          onClearCache:()=>Promise<void>|void, onResetPanel:()=>void, onFullscreen?:()=>void,
      *          legacyCodes:()=>string[]}} options
      */
     constructor(doc, options) {
@@ -335,6 +341,7 @@
       this.rate = 1;
       this.shownRate = 0;
       this.dragging = false;
+      this.fullscreen = false;
       this.capturing = null;
       this.searchTimer = undefined;
       this.searchPending = false;
@@ -383,7 +390,7 @@
       // tools
       this.toolsRow = el(doc, 'div', 'dk-row dk-tools');
       this.tools = {};
-      const tools = [['settings', 'settings'], ['copy', 'copy'], ['loop', 'loop'], ['times', 'clock'], ['swap', 'swap'], ['bigger', null], ['smaller', null], ['save', 'star'], ['autoPause', 'pauseCircle'], ['reveal', 'eye']];
+      const tools = [['settings', 'settings'], ['copy', 'copy'], ['loop', 'loop'], ['times', 'clock'], ['swap', 'swap'], ['bigger', null], ['smaller', null], ['save', 'star'], ['autoPause', 'pauseCircle'], ['reveal', 'eye'], ['fullscreen', 'expand']];
       for (const [name, iconName] of tools) {
         const tool = button(doc, 'dk-tool', iconName);
         if (name === 'bigger') tool.textContent = 'A↑';
@@ -486,6 +493,7 @@
       on(this.tools.save, 'click', () => o.onSave());
       on(this.tools.autoPause, 'click', () => o.onPrefs({ autoPause: !this.prefs.autoPause }));
       on(this.tools.reveal, 'click', () => o.onReveal());
+      on(this.tools.fullscreen, 'click', () => o.onFullscreen?.());
 
       on(this.steps.previous, 'click', () => o.onAction('previous'));
       on(this.steps.next, 'click', () => o.onAction('next'));
@@ -556,6 +564,7 @@
         save: hintFocus('save', t.save),
         autoPause: hintFocus('autoPause', t.autoPause),
         reveal: hintFocus('reveal', t.reveal),
+        fullscreen: this.fullscreen ? t.exitFullscreen : t.fullscreen,
       };
       for (const [name, text] of Object.entries(labels)) this.tools[name].title = this.tools[name].ariaLabel = text;
       this.steps.previous.title = this.steps.previous.ariaLabel = hint('previous', t.previous);
@@ -676,6 +685,21 @@
     setOpen(open) {
       this.element.toggleAttribute('data-open', open);
       if (!open) this.setPopover(false);
+    }
+
+    /** [0.1.2] Is the settings popover open? (Escape closes that before it can end Focus reading.) */
+    isPopoverOpen() {
+      return this.pop.hasAttribute('data-open');
+    }
+
+    /** [0.1.2] Reflect whether the page is in full screen: the button's icon, label and pressed state. */
+    setFullscreen(on) {
+      this.fullscreen = on === true;
+      const tool = this.tools.fullscreen;
+      tool.replaceChildren(icon(this.doc, this.fullscreen ? 'compress' : 'expand'));
+      tool.setAttribute('aria-pressed', String(this.fullscreen));
+      const text = this.fullscreen ? this.t().exitFullscreen : this.t().fullscreen;
+      tool.title = tool.ariaLabel = text;
     }
 
     height() {

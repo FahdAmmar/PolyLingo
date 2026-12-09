@@ -110,8 +110,10 @@
       const current = list.children[i];
       if (current) { current.setAttribute('aria-current', 'true'); current.scrollIntoView?.({ block: 'nearest' }); }
     };
-    const sync = () => {
-      const i = timeline.indexAt(video.currentTime);
+    // [0.1.2] The scene follows the time of the frame on screen (see features/video-clock.js), so a line
+    // appears and disappears at the exact time written in the SRT file, not up to 250 ms later like `timeupdate`.
+    const sync = (time = video.currentTime) => {
+      const i = timeline.indexAt(time);
       if (i !== index) show(i);
     };
     const seekScene = (i, playAfter) => {
@@ -132,7 +134,8 @@
       if ((looping || autoPause) && !video.paused) raf = requestAnimationFrame(tick);
     };
     const schedule = () => { if (!raf && (looping || autoPause) && !video.paused) raf = requestAnimationFrame(tick); };
-    for (const type of ['timeupdate', 'seeking', 'loadedmetadata']) video.addEventListener(type, sync);
+    const clock = PL.createVideoClock(video, sync);
+    clock.start();
     video.addEventListener('play', schedule);
 
     // ---- word card ----
@@ -207,7 +210,7 @@
       button(t('player.prev'), () => seekScene(currentIndex() - (video.currentTime - (timeline.cueAtIndex(currentIndex())?.startTime ?? 0) > 1.5 ? 0 : 1), true)),
       button(t('player.repeat'), () => seekScene(currentIndex(), true)), button(t('player.next'), () => seekScene(currentIndex() + 1, true)), loopBtn,
       h('label', {}, pauseBox, t('player.autoPause')), rate, views,
-      button(t('player.changeFiles'), () => { video.pause(); setup(); }));
+      button(t('player.changeFiles'), () => { video.pause(); clock.stop(); setup(); }));
 
     document.addEventListener('keydown', (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;

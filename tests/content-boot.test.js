@@ -403,3 +403,93 @@ test('srt: hiding a language on the video does not take it out of the file', { s
   assert.ok(lines.includes('I would like a coffee please'));
   assert.ok(lines.includes('ich hätte gern einen Kaffee bitte'));
 });
+
+// ---- Focus reading without full screen (0.1.2) -------------------------------------------------
+
+/** jsdom has no Fullscreen API: a tiny one, so the test can see whether anything asks for it. */
+function fakeFullscreen(p) {
+  const doc = p.w.document;
+  const player = doc.getElementById('movie_player');
+  const state = { requests: 0, exits: 0 };
+  let element = null;
+  // jsdom does not scroll; the reading panel's list does (a no-op here is enough).
+  p.w.Element.prototype.scrollTo ??= function () {};
+  p.w.Element.prototype.scrollIntoView ??= function () {};
+  Object.defineProperty(doc, 'fullscreenElement', { get: () => element, configurable: true });
+  player.requestFullscreen = () => { state.requests++; element = player; doc.dispatchEvent(new p.w.Event('fullscreenchange')); return Promise.resolve(); };
+  doc.exitFullscreen = () => { state.exits++; element = null; doc.dispatchEvent(new p.w.Event('fullscreenchange')); return Promise.resolve(); };
+  return { state, player, enter: () => player.requestFullscreen(), leave: () => doc.exitFullscreen() };
+}
+const focusOn = (p) => p.w.document.getElementById('movie_player').hasAttribute('data-polylingo-focus');
+const key = (p, init) => p.w.document.body.dispatchEvent(new p.w.KeyboardEvent('keydown', { bubbles: true, composed: true, cancelable: true, ...init }));
+
+test('focus reading: the toggle starts it inside the player and does NOT ask for full screen', { skip }, async () => {
+  const p = await withCaptions();
+  const fs = fakeFullscreen(p);
+  p.command('toggle-focus-reading');
+  await waitFor(() => focusOn(p), { label: 'focus on' });
+  assert.equal(fs.state.requests, 0, 'no full-screen request');
+  assert.equal(p.w.document.fullscreenElement, null);
+  p.command('toggle-focus-reading');
+  await waitFor(() => !focusOn(p), { label: 'focus off' });
+  assert.equal(fs.state.requests, 0);
+  assert.deepEqual(p.errors, []);
+});
+
+test('focus reading: the dock has a full-screen button that enters and leaves full screen, and focus survives both', { skip }, async () => {
+  const p = await withCaptions();
+  const fs = fakeFullscreen(p);
+  p.command('toggle-focus-reading');
+  await waitFor(() => focusOn(p), { label: 'focus on' });
+  const button = p.root().querySelector('.dk-tool[data-tool="fullscreen"]');
+  assert.ok(button, 'the full-screen button exists');
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  button.click();
+  assert.equal(fs.state.requests, 1);
+  assert.equal(button.getAttribute('aria-pressed'), 'true', 'pressed while in full screen');
+  assert.ok(focusOn(p));
+  button.click();
+  assert.equal(fs.state.exits, 1);
+  assert.equal(button.getAttribute('aria-pressed'), 'false');
+  assert.ok(focusOn(p), 'leaving full screen does not end focus reading');
+  // The browser itself leaving full screen (Esc, YouTube's own button) is the same thing.
+  fs.enter();
+  fs.leave();
+  assert.ok(focusOn(p));
+  assert.deepEqual(p.errors, []);
+});
+
+test('focus reading: Escape leaves it outside full screen, but not in full screen, not while typing, not with the settings popover open', { skip }, async () => {
+  const p = await withCaptions();
+  const fs = fakeFullscreen(p);
+  p.command('toggle-focus-reading');
+  await waitFor(() => focusOn(p), { label: 'focus on' });
+
+  fs.enter();
+  key(p, { key: 'Escape' });
+  assert.ok(focusOn(p), 'in full screen the browser owns Escape');
+  fs.leave();
+
+  p.root().querySelector('.dk-tool[data-tool="settings"]').click();
+  assert.ok(p.root().querySelector('.dk-pop[data-open]'));
+  key(p, { key: 'Escape' });
+  assert.ok(focusOn(p), 'the popover is closed first by its own handler, focus reading stays');
+  if (p.root().querySelector('.dk-pop[data-open]')) p.root().querySelector('.dk-tool[data-tool="settings"]').click();
+
+  const input = p.root().querySelector('.dk-input');
+  input.focus();
+  input.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
+  assert.ok(focusOn(p), 'typing in the search box');
+  input.blur();
+
+  key(p, { key: 'Escape' });
+  assert.ok(!focusOn(p), 'plain Escape in the normal page ends it');
+  assert.deepEqual(p.errors, []);
+});
+
+test('focus reading: Escape does nothing when focus reading is off', { skip }, async () => {
+  const p = await withCaptions();
+  key(p, { key: 'Escape' });
+  assert.ok(!focusOn(p));
+  assert.deepEqual(p.errors, []);
+});

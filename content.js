@@ -1192,7 +1192,6 @@ ${PL.PLAYER_MENU_CSS}
       lookupHandler = null;
       card = null;
       focus = !1;
-      focusFullscreen = !1;
       seekHandler = null;
       actionHandler = null;
       layoutHandler = null;
@@ -1307,6 +1306,7 @@ ${PL.PLAYER_MENU_CSS}
           onReveal: () => this.toggleReveal(),
           onClearCache: () => this.clearCacheHandler?.(),
           onResetPanel: () => this.resetPanel(),
+          onFullscreen: () => this.toggleFullscreen(),
           legacyCodes: () => this.legacyCodesGetter?.() ?? [],
         });
 
@@ -1405,6 +1405,7 @@ ${PL.PLAYER_MENU_CSS}
         }
         n.addEventListener(`fullscreenchange`, this.onFullscreenChange);
         n.addEventListener(`keydown`, this.onFocusShortcut, { capture: !0 });
+        n.addEventListener(`keydown`, this.onFocusEscape, { capture: !0 });
         e.ensureNativeStyle(n);
         e.ensureFocusStyle(n);
         t.appendChild(this.host);
@@ -1905,31 +1906,50 @@ ${PL.PLAYER_MENU_CSS}
         this.applyLabels();
       }
       // ---- focus mode ------------------------------------------------------
+      // [PolyLingo 0.1.2] Focus reading no longer forces full screen. It lays itself out inside the player as
+      // it is right now (normal page, theatre mode or full screen) and follows every size change. Full screen
+      // is the dock's own button (or YouTube's `f`); entering or leaving it never ends Focus reading.
       toggleFocus = () => {
         this.setFocus(!this.focus);
+        this.focus && this.revealPlayer();
+      };
+      /** In the normal page the player can be partly scrolled out of view, and the dock sits on its bottom edge. */
+      revealPlayer() {
+        const doc = this.container.ownerDocument,
+          view = doc.defaultView;
+        if (!view || doc.fullscreenElement) return;
+        const rect = this.container.getBoundingClientRect();
+        (rect.top < 0 || rect.bottom > view.innerHeight) &&
+          this.container.scrollIntoView?.({ block: `nearest`, inline: `nearest` });
+      }
+      toggleFullscreen = () => {
         const doc = this.container.ownerDocument;
-        if (
-          this.focus &&
-          !doc.fullscreenElement &&
-          this.container.requestFullscreen
-        ) {
-          this.focusFullscreen = !0;
-          this.container.requestFullscreen().catch(() => {
-            this.focusFullscreen = !1;
-          });
+        if (doc.fullscreenElement) {
+          doc.exitFullscreen?.().catch(() => void 0);
+        } else {
+          this.container.requestFullscreen?.().catch(() => void 0);
         }
       };
       onFullscreenChange = () => {
+        this.dock.setFullscreen(!!this.container.ownerDocument.fullscreenElement);
         this.scheduleVideoLayout();
-        // Leave focus only when the fullscreen WE asked for ends (Esc / exit button).
+      };
+      /** Escape leaves Focus reading when the browser is not in full screen (there the browser owns Escape). */
+      onFocusEscape = (e) => {
+        if (e.key !== `Escape` || !this.focus || e.defaultPrevented) return;
+        if (this.container.ownerDocument.fullscreenElement) return;
+        const origin = e.composedPath?.()[0] ?? e.target;
         if (
-          this.focus &&
-          this.focusFullscreen &&
-          !this.container.ownerDocument.fullscreenElement
-        ) {
-          this.focusFullscreen = !1;
-          this.setFocus(!1);
-        }
+          origin instanceof HTMLInputElement ||
+          origin instanceof HTMLTextAreaElement ||
+          origin instanceof HTMLSelectElement ||
+          (origin instanceof HTMLElement && origin.isContentEditable)
+        )
+          return;
+        // Typing in the dock's search box (its shadow root is closed, so the origin above is only the host),
+        // an open word card or the dock's settings popover: Escape belongs to those first.
+        if (this.dock.isTyping() || this.card?.isOpen || this.dock.isPopoverOpen()) return;
+        (e.preventDefault(), e.stopPropagation(), this.setFocus(!1));
       };
       onFocusShortcut = (e) => {
         let t = e.target;
@@ -1965,6 +1985,7 @@ ${PL.PLAYER_MENU_CSS}
         this.panel.setSplit(this.layout.split);
         this.panel.setOpen(e);
         this.dock.setOpen(e);
+        e && this.dock.setFullscreen(!!this.container.ownerDocument.fullscreenElement);
         this.bindDockVideo();
         e && this.focusOpenHandler?.();
         this.applyLabels();
@@ -2082,6 +2103,9 @@ ${PL.PLAYER_MENU_CSS}
         const doc = this.container.ownerDocument;
         doc.removeEventListener(`fullscreenchange`, this.onFullscreenChange);
         doc.removeEventListener(`keydown`, this.onFocusShortcut, {
+          capture: !0,
+        });
+        doc.removeEventListener(`keydown`, this.onFocusEscape, {
           capture: !0,
         });
         doc.fullscreenElement === this.container &&
