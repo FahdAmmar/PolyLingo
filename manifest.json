@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PolyLingo",
   "description": "Dual subtitles for language learning on YouTube: word card, spaced-repetition review, dictation. Private, no account.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "minimum_chrome_version": "117",
   "icons": {
     "16": "icons/icon16.png",
@@ -94,6 +94,7 @@
         "features/subtitle-dragger.js",
         "features/player-button.js",
         "features/player-menu.js",
+        "features/tab-state.js",
         "features/boot-extras.js",
         "content.js"
       ],

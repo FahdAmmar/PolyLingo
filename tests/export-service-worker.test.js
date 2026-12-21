@@ -38,7 +38,7 @@ const plain = (value) => (value === undefined ? undefined : JSON.parse(JSON.stri
 /** Load service-worker.js with a recording fake of the extension APIs. */
 function loadWorker({ session = {}, failSet = null, permission = false, fetchImpl = null } = {}) {
   const store = new Map(Object.entries(session));
-  const state = { created: [], tabMessages: [], listeners: { message: [], command: [], installed: [] } };
+  const state = { created: [], tabMessages: [], listeners: { message: [], command: [], installed: [], tabRemoved: [] } };
   const chrome = {
     permissions: { contains: async () => permission },
     runtime: {
@@ -66,6 +66,7 @@ function loadWorker({ session = {}, failSet = null, permission = false, fetchImp
       },
     },
     tabs: {
+      onRemoved: { addListener: (fn) => state.listeners.tabRemoved.push(fn) },
       create: async (options) => {
         state.created.push(plain(options));
       },
@@ -99,9 +100,9 @@ function loadWorker({ session = {}, failSet = null, permission = false, fetchImp
   return state;
 }
 
-test('the worker registers its two message listeners (export, dictionary) and still forwards browser commands', async () => {
+test('the worker registers its three message listeners (export, dictionary, tab state) and still forwards browser commands', async () => {
   const worker = loadWorker();
-  assert.equal(worker.listeners.message.length, 2);
+  assert.equal(worker.listeners.message.length, 3);
   assert.equal(worker.listeners.command.length, 1);
   worker.listeners.command[0]('next-scene', { id: 9 });
   await Promise.resolve();
@@ -247,4 +248,76 @@ test('the export listener ignores dictionary messages and the dictionary listene
   assert.equal(worker.fetched.length, 0, 'an export never triggers a dictionary request');
   await worker.send(define(), youtubeSender());
   assert.equal(worker.created.length, 1, 'a dictionary request never opens a tab');
+});
+
+// ---- per-tab on/off (0.1.3) ---------------------------------------------------------------------
+
+const TAB_KEY = (id) => `polylingo.tab.${id}`;
+const tabGet = (worker, sender = youtubeSender()) => worker.send({ type: 'polylingo/tab-get' }, sender);
+const tabSet = (worker, enabled, sender = youtubeSender()) => worker.send({ type: 'polylingo/tab-set', enabled }, sender);
+
+test('tab state: a tab with nothing stored follows the shared default (enabled: null)', async () => {
+  const worker = loadWorker();
+  assert.deepEqual(await tabGet(worker), { ok: true, enabled: null });
+});
+
+test('tab state: the state is stored per tab and read back; null clears it', async () => {
+  const worker = loadWorker();
+  assert.deepEqual(await tabSet(worker, false), { ok: true });
+  assert.equal(worker.store.get(TAB_KEY(7)), false);
+  assert.deepEqual(await tabGet(worker), { ok: true, enabled: false });
+  assert.deepEqual(await tabSet(worker, true), { ok: true });
+  assert.deepEqual(await tabGet(worker), { ok: true, enabled: true });
+  assert.deepEqual(await tabSet(worker, null), { ok: true });
+  assert.equal(worker.store.has(TAB_KEY(7)), false);
+  assert.deepEqual(await tabGet(worker), { ok: true, enabled: null });
+});
+
+test('tab state: one tab never sees or changes another tab\'s state', async () => {
+  const worker = loadWorker();
+  const other = youtubeSender({ tab: { id: 8, index: 4 } });
+  await tabSet(worker, false);
+  assert.deepEqual(await tabGet(worker, other), { ok: true, enabled: null });
+  await tabSet(worker, true, other);
+  assert.deepEqual(await tabGet(worker), { ok: true, enabled: false });
+  assert.deepEqual(await tabGet(worker, other), { ok: true, enabled: true });
+});
+
+test('tab state: only our own content script on youtube.com is served', async () => {
+  const worker = loadWorker();
+  const refused = { ok: false, reason: 'forbidden' };
+  assert.deepEqual(await tabSet(worker, false, youtubeSender({ id: 'someone-else' })), refused);
+  assert.deepEqual(await tabSet(worker, false, youtubeSender({ url: 'https://evil.example/watch?v=x' })), refused);
+  assert.deepEqual(await tabSet(worker, false, youtubeSender({ tab: undefined })), refused);
+  assert.deepEqual(await tabGet(worker, youtubeSender({ tab: { id: -1 } })), refused);
+  assert.deepEqual(await tabGet(worker, null), refused, 'no sender at all');
+  assert.equal(worker.store.size, 0, 'nothing was written');
+});
+
+test('tab state: anything but true, false or null is refused and not stored', async () => {
+  const worker = loadWorker();
+  for (const bad of ['yes', 1, 0, {}, [], undefined]) {
+    assert.deepEqual(await tabSet(worker, bad), { ok: false, reason: 'invalid' }, String(bad));
+  }
+  assert.equal(worker.store.size, 0);
+});
+
+test('tab state: a failing storage answers with failed instead of leaving the tab waiting', async () => {
+  const worker = loadWorker({ failSet: new Error('boom') });
+  assert.deepEqual(await tabSet(worker, false), { ok: false, reason: 'failed' });
+});
+
+test('tab state: closing the tab removes its entry and only its entry', async () => {
+  const worker = loadWorker({ session: { [TAB_KEY(7)]: false, [TAB_KEY(8)]: true } });
+  assert.equal(worker.listeners.tabRemoved.length, 1);
+  worker.listeners.tabRemoved[0](7);
+  await Promise.resolve();
+  assert.equal(worker.store.has(TAB_KEY(7)), false);
+  assert.equal(worker.store.get(TAB_KEY(8)), true);
+});
+
+test('tab state: other messages are left to the other listeners', async () => {
+  const worker = loadWorker();
+  assert.equal(await worker.send({ type: 'polylingo/nothing' }, youtubeSender()), 'no-response');
+  assert.equal(await worker.send('tab-get', youtubeSender()), 'no-response');
 });

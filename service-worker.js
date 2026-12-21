@@ -84,3 +84,42 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   defineWord(message).then(sendResponse, () => sendResponse({ ok: false, reason: 'network' }));
   return true;
 });
+
+// [PolyLingo 0.1.3] Per-tab on/off.
+// The toolbar switch belongs to one tab. The content script of that tab asks for its stored state when it
+// starts and reports every change; both go through here because a content script can neither see its own
+// tab id nor read session storage. The state is `true` / `false` under the tab's id (no entry = follow the
+// shared default). It lives in session storage: gone when the tab closes or the browser restarts.
+// The same sender check as the export preview applies: only our own content script on youtube.com.
+const TAB_STATE_PREFIX = 'polylingo.tab.';
+
+async function handleTabState(message, sender) {
+  if (!isExportSender(sender) || !Number.isInteger(sender.tab.id) || sender.tab.id < 0) {
+    return { ok: false, reason: 'forbidden' };
+  }
+  const key = TAB_STATE_PREFIX + sender.tab.id;
+  if (message.type === 'polylingo/tab-get') {
+    const stored = (await chrome.storage.session.get(key))[key];
+    return { ok: true, enabled: typeof stored === 'boolean' ? stored : null };
+  }
+  if (message.enabled === null) {
+    await chrome.storage.session.remove(key);
+  } else if (typeof message.enabled === 'boolean') {
+    await chrome.storage.session.set({ [key]: message.enabled });
+  } else {
+    return { ok: false, reason: 'invalid' };
+  }
+  return { ok: true };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (typeof message !== 'object' || message === null) return false;
+  if (message.type !== 'polylingo/tab-get' && message.type !== 'polylingo/tab-set') return false;
+  handleTabState(message, sender).then(sendResponse, () => sendResponse({ ok: false, reason: 'failed' }));
+  return true;
+});
+
+// A closed tab leaves nothing behind (tab ids are not reused within a session, but the entry is dead weight).
+chrome.tabs.onRemoved.addListener((tabId) => {
+  chrome.storage.session.remove(TAB_STATE_PREFIX + tabId).catch(() => {});
+});

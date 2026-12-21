@@ -216,6 +216,9 @@
             typeof t.command === `string` &&
             t.command.length <= 40
           ? { type: `polylingo/command`, command: t.command }
+          : t.type === `polylingo/set-tab-enabled` &&
+              typeof t.enabled === `boolean`
+            ? { type: `polylingo/set-tab-enabled`, enabled: t.enabled }
           : t.type === `polylingo/run-diagnostics`
           ? { type: ne, withDriver: t.withDriver === !0 }
           : null;
@@ -2860,7 +2863,13 @@ ${PL.PLAYER_MENU_CSS}
     return { status: t.status, text: await t.text() };
   };
   new (class {
+    // [PolyLingo 0.1.3] `settings` is what THIS tab runs with: the shared settings, with `enabled` replaced
+    // by the tab's own on/off state when it has one (features/tab-state.js). `globalSettings` is the shared
+    // copy as stored. Nothing here is ever written back to storage, so one tab cannot switch another.
     settings = c();
+    globalSettings = c();
+    tabOverride = null;
+    tabState = PL.createTabState();
     loader = new Ct($);
     bridge = new Ke((e) => {
       this.onMainMessage(e);
@@ -2912,7 +2921,12 @@ ${PL.PLAYER_MENU_CSS}
     captureWaiters = new Set();
     driverError = null;
     async start() {
-      ((this.settings = await le()),
+      ((this.globalSettings = await le()),
+        (this.tabOverride = await this.tabState.load()),
+        (this.settings = PL.applyTabOverride(
+          this.globalSettings,
+          this.tabOverride,
+        )),
         (this.layout = await PL.loadLayout()),
         (this.prefs = await PL.loadFocusPrefs()),
         (this.hotkeys = await PL.loadHotkeys()),
@@ -2920,7 +2934,7 @@ ${PL.PLAYER_MENU_CSS}
         (this.primary = Q(this.settings.primaryLanguage)),
         (this.secondary = Q(this.settings.secondaryLanguage)),
         (this.unwatchSettings = ue((e) => {
-          this.onSettings(e);
+          this.onSharedSettings(e);
         })),
         (this.unwatchLayout = PL.watchLayout((e) => {
           this.onLayoutChanged(e);
@@ -3811,6 +3825,31 @@ ${PL.PLAYER_MENU_CSS}
         (this.overlay = null),
         (this.overlayContainer = null));
     }
+    // [PolyLingo 0.1.3] The shared settings changed (the popup, the settings page, another tab): rebuild this
+    // tab's own view of them. A change of the shared on/off default is meant for every tab, so it clears
+    // this tab's override.
+    onSharedSettings(e) {
+      let override = PL.reconcileTabOverride(
+        this.globalSettings.enabled,
+        e.enabled,
+        this.tabOverride,
+      );
+      (override !== this.tabOverride && void this.tabState.save(override),
+        (this.globalSettings = e),
+        (this.tabOverride = override),
+        this.onSettings(PL.applyTabOverride(e, override)));
+    }
+    // [PolyLingo 0.1.3] The toolbar switch: turn PolyLingo on or off for this tab only.
+    setTabEnabled(wanted) {
+      ((this.tabOverride = PL.nextTabOverride(
+        this.globalSettings.enabled,
+        wanted,
+      )),
+        void this.tabState.save(this.tabOverride),
+        this.onSettings(
+          PL.applyTabOverride(this.globalSettings, this.tabOverride),
+        ));
+    }
     onSettings(e) {
       let t = this.settings;
       if (((this.settings = e), !e.enabled)) {
@@ -3843,6 +3882,10 @@ ${PL.PLAYER_MENU_CSS}
             ? (this.onCommand(r.command), n({ ok: !0 }), !1)
             : r.type === `polylingo/retry-tracks`
             ? (this.retryTracks(), n({ ok: !0 }), !1)
+            : r.type === `polylingo/set-tab-enabled`
+              ? (this.setTabEnabled(r.enabled),
+                n({ ok: !0, enabled: this.settings.enabled }),
+                !1)
             : (this.diagnose(r.withDriver).then(n, (e) => {
                 n({ error: String(e) });
               }),

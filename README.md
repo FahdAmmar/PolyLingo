@@ -4,7 +4,7 @@
 
 **Dual subtitles for learning languages on YouTube — private, no account.**
 
-![Version](https://img.shields.io/badge/version-0.1.2-2dd4bf?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.1.3-2dd4bf?style=flat-square)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![No account](https://img.shields.io/badge/account-not%20needed-success?style=flat-square)
 ![No tracking](https://img.shields.io/badge/tracking-none-success?style=flat-square)
@@ -115,7 +115,7 @@ npm run build        # creates dist/chrome, dist/firefox and the two ZIP package
 npm run check        # tests, type check, build verification and Firefox lint
 ```
 
-More details: [CHANGELOG.md](CHANGELOG.md) · [Focus reading and exact timing](docs/focus-and-timing.md) · [Export](docs/export.md) · [Player menu](docs/player-menu.md)
+More details: [CHANGELOG.md](CHANGELOG.md) · [Focus reading and exact timing](docs/focus-and-timing.md) · [Export](docs/export.md) · [Player menu](docs/player-menu.md) · [Per-tab on/off](docs/tab-scope.md)
 
 </details>
 

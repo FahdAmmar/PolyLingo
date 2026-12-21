@@ -2,6 +2,26 @@
 
 Dates are the build dates. Feature tags such as “PolyLingo 0.6” inside the code comments are the milestone in which a feature first appeared; the version below is the one that ships.
 
+## [0.1.3] — 2026-12-09
+
+### Fixed
+- **The toolbar switch no longer turns PolyLingo off in every tab.** The switch wrote `enabled` into the shared settings (`chrome.storage.sync`) and every open YouTube tab listens to that key, so pausing the extension for one video paused it in all tabs. The switch now belongs to the tab it was opened on: it pauses or resumes PolyLingo in that tab only and writes nothing to the shared settings. Details: [docs/tab-scope.md](docs/tab-scope.md).
+
+### Changed
+- **Popup.** The first card reads "Active in this tab" / "Paused in this tab" with "Other tabs are not affected." underneath. On a page without PolyLingo (any non-YouTube tab) and while the tab is still answering, the switch is disabled and says so instead of showing a state it cannot change. The shared `Switch` component gains an optional `disabled` property.
+- **Settings → "Enable dual subtitles"** is now the default for every tab. The hint says so. Changing it applies to all tabs at once and clears the per-tab choices.
+- The per-tab choice survives a reload and YouTube's in-page navigation, and is forgotten when the tab is closed or the browser restarts (`chrome.storage.session`, written by the service worker under the tab's id; no new permission).
+
+### Added
+- `features/tab-state.js` (checked by `tsc`, listed in the manifest before `boot-extras.js`): the rules (`resolveTabEnabled`, `nextTabOverride`, `reconcileTabOverride`, `applyTabOverride`) and the content script's small client for the worker. Two worker messages, `polylingo/tab-get` and `polylingo/tab-set`, with the same sender check as the export preview; one popup-to-tab message, `polylingo/set-tab-enabled`.
+- Tests: `tests/tab-state.test.js` (12) and 8 service-worker tests in `tests/export-service-worker.test.js`, which also fix the number of message listeners at three.
+- Real-Chromium checks (same mock-page approach as 0.1.2, no extension loaded): `tests/e2e/tab_scope_e2e.py` runs the real content scripts in two tabs that share one `chrome.storage.sync` (22 checks: the reported case, a language change in another tab, reload, turning back on, the shared default, bad input) and `tests/e2e/popup_tab_e2e.py` runs the shipped popup (16 checks, English and Arabic). Run against a copy in which the switch writes the shared setting again, the first one fails where the bug used to show.
+
+### Notes
+- `content.js`, `service-worker.js`, the popup and the shared UI bundle are still patched in place (see 0.1.1 notes). In `content.js`, `settings` is now what the tab runs with and `globalSettings` is the shared copy; only `globalSettings` mirrors storage, and nothing derived from `settings` is ever written back.
+- The language choices, their on/off eyes and the appearance are still shared by all tabs, as before; only the on/off switch became per-tab.
+- A tab that was never reached by the new content script (opened before the update, not reloaded) shows "Not available in this tab" until it is reloaded.
+
 ## [0.1.2] — 2026-12-06
 
 ### Fixed
