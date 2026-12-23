@@ -40,7 +40,10 @@ export function transformManifest(manifest, target) {
   if (target === 'firefox') {
     delete out.minimum_chrome_version;
     const worker = out.background.service_worker;
-    out.background = { scripts: ['features/scene-timeline.js', 'features/export-doc.js', 'features/lookup-service.js', worker] };
+    out.background = { scripts: ['features/scene-timeline.js', 'features/export-doc.js', 'features/lookup-service.js', 'features/stats.js', 'features/srs.js', 'features/vocab-tools.js', 'features/review-reminder.js', worker] };
+    // Firefox does not accept `alarms` as an optional permission (and asks nothing for it): it becomes a plain one.
+    out.optional_permissions = (out.optional_permissions ?? []).filter((p) => p !== 'alarms');
+    out.permissions = [...(out.permissions ?? []), 'alarms'];
     out.browser_specific_settings = {
       gecko: { id: GECKO_ID, strict_min_version: FIREFOX_MIN, data_collection_permissions: { required: ['none'] } },
       gecko_android: { strict_min_version: FIREFOX_ANDROID_MIN },

@@ -23,7 +23,7 @@
 
   const EXTRAS_KEY = 'polylingo.extras';
 
-  const defaultExtras = () => ({ version: 1, smartAsr: true, channelPairs: true, dictionary: false, definitionLang: 'auto', speakRate: 0.9 });
+  const defaultExtras = () => ({ version: 1, smartAsr: true, channelPairs: true, dictionary: false, knownColors: false, sceneMedia: false, definitionLang: 'auto', speakRate: 0.9 });
 
   function sanitizeExtras(raw) {
     const d = defaultExtras();
@@ -34,6 +34,8 @@
       smartAsr: bool(r.smartAsr, d.smartAsr),
       channelPairs: bool(r.channelPairs, d.channelPairs),
       dictionary: bool(r.dictionary, d.dictionary),
+      knownColors: bool(r.knownColors, d.knownColors),
+      sceneMedia: bool(r.sceneMedia, d.sceneMedia),
       definitionLang: typeof r.definitionLang === 'string' && (r.definitionLang === 'auto' || /^[a-z]{2,3}$/.test(r.definitionLang)) ? r.definitionLang : d.definitionLang,
       speakRate: typeof r.speakRate === 'number' && Number.isFinite(r.speakRate) ? Math.min(1.5, Math.max(0.5, r.speakRate)) : d.speakRate,
     };

@@ -509,7 +509,8 @@
     }
   }
   async function De(e, t = chrome.storage.local) {
-    await t.remove(M(e));
+    // [PolyLingo 0.4] the picture and sound of the scene go with the item
+    await t.remove(PL.MEDIA_PREFIX ? [M(e), PL.MEDIA_PREFIX + e] : M(e));
   }
   var Oe = 3,
     ke = 0.001,
@@ -891,6 +892,10 @@
 .card button[data-on] { color: #04211c; background: #2dd4bf; border-color: #2dd4bf; }
 .card .x { padding: 2px 9px; font-size: 18px; line-height: 1.2; }
 .card .msg { min-height: 1.4em; margin: 8px 0 0; font-size: 12px; color: #8d97ad; }
+.card .ex p { margin: 4px 0; font-size: 13px; line-height: 1.45; color: #d6dcea; }
+.card .ex a { color: #55d6be; text-decoration: none; white-space: nowrap; }
+.card .ex a:hover { text-decoration: underline; }
+.card .ex .tr { display: block; font-size: 12px; color: #8d97ad; }
 .card .def p { margin: 3px 0; font-size: 13px; line-height: 1.45; color: #d6dcea; }
 .card .def .pos { display: inline-block; margin-inline-end: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; color: #55d6be; border: 1px solid rgba(85, 214, 190, .45); }
 @media (forced-colors: active) { .card { border: 1px solid CanvasText; } .card button { border: 1px solid ButtonText; } .card button[data-on] { forced-color-adjust: none; } }
@@ -913,12 +918,18 @@
       sentenceLabel;
       translationLabel;
       saveWord;
+      known;
+      knownOn = !1;
       saveSentence;
       copy;
       replay;
       speak;
       define;
       defBox;
+      examples;
+      exBox;
+      exLabel;
+      exList;
       defLabel;
       defList;
       closeButton;
@@ -951,18 +962,28 @@
           this.defList.setAttribute(`aria-live`, `polite`),
           this.defBox.append(this.defLabel, this.defList),
           (this.defBox.hidden = !0),
+          // [PolyLingo 0.4] earlier examples of the word, filled by the Examples button
+          (this.exLabel = K(t, `p`, `label`)),
+          (this.exList = K(t, `div`, `ex`)),
+          (this.exBox = K(t, `div`, ``)),
+          this.exBox.append(this.exLabel, this.exList),
+          (this.exBox.hidden = !0),
           (this.saveWord = q(t, `save-word`)),
+          (this.known = q(t, `known`)),
           (this.saveSentence = q(t, `save-sentence`)),
           (this.copy = q(t, `copy`)),
           (this.replay = q(t, `replay`)),
           (this.speak = q(t, `speak`)),
-          (this.define = q(t, `define`)));
+          (this.define = q(t, `define`)),
+          (this.examples = q(t, `examples`)));
         let i = K(t, `div`, `actions`);
         (i.append(
           this.saveWord,
+          this.known,
           this.saveSentence,
           this.speak,
           this.define,
+          this.examples,
           this.copy,
           this.replay,
         ),
@@ -973,6 +994,7 @@
             this.sentenceBox,
             this.translationBox,
             this.defBox,
+            this.exBox,
             i,
             this.msg,
           ),
@@ -1003,9 +1025,14 @@
           (this.translationBox.hidden = e.translation === ``),
           (this.card.dataset.place = e.placement),
           this.card.setAttribute(`aria-label`, e.word),
+          // [PolyLingo 0.3] "I know this word": hidden when the known-words module is not available.
+          (this.known.hidden = e.known === void 0),
+          (this.knownOn = e.known === !0),
           (this.msg.textContent = ``),
           (this.defBox.hidden = !0),
           this.defList.replaceChildren(),
+          (this.exBox.hidden = !0),
+          this.exList.replaceChildren(),
           this.update(e.wordSaved, e.sentenceSaved, e.strings),
           this.card.setAttribute(`data-open`, ``));
       }
@@ -1016,7 +1043,8 @@
           (this.copy.textContent = n.copy),
           (this.replay.textContent = n.replay),
           (this.speak.textContent = n.speak),
-          (this.define.textContent = n.define));
+          (this.define.textContent = n.define),
+          (this.examples.textContent = n.examples));
         let r = (e, t, r, i) => {
           ((e.textContent = t ? r : i),
             (e.title = t ? n.removeHint : ``),
@@ -1024,7 +1052,16 @@
             e.setAttribute(`aria-pressed`, String(t)));
         };
         (r(this.saveWord, e, n.savedWord, n.saveWord),
+          r(this.known, this.knownOn, n.knownWord, n.markKnown),
           r(this.saveSentence, t, n.savedSentence, n.saveSentence));
+      }
+      setKnown(e, t) {
+        ((this.knownOn = e),
+          this.update(
+            this.saveWord.hasAttribute(`data-on`),
+            this.saveSentence.hasAttribute(`data-on`),
+            t,
+          ));
       }
       message(e) {
         this.msg.textContent = e;
@@ -1048,6 +1085,42 @@
           }),
         );
         this.defBox.hidden = lines.length === 0;
+      }
+      /** [PolyLingo 0.3] items: [{text, translation, videoId, time}] — text only; links only to youtube.com. */
+      showExamples(items, label, watchAt) {
+        const doc = this.card.ownerDocument;
+        this.exLabel.textContent = label;
+        this.exList.replaceChildren(
+          ...items.map((item) => {
+            const p = doc.createElement(`p`);
+            p.dir = `auto`;
+            p.append(item.text);
+            const url = PL.exampleUrl(item);
+            if (url) {
+              const s = item.time,
+                clock =
+                  s >= 3600
+                    ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, `0`)}:${String(s % 60).padStart(2, `0`)}`
+                    : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, `0`)}`;
+              const a = doc.createElement(`a`);
+              a.href = url;
+              a.target = `_blank`;
+              a.rel = `noopener noreferrer`;
+              a.textContent = `▶ ${clock}`;
+              a.setAttribute(`aria-label`, `${watchAt} ${clock}`);
+              p.append(` `, a);
+            }
+            if (item.translation) {
+              const tr = doc.createElement(`span`);
+              tr.className = `tr`;
+              tr.dir = `auto`;
+              tr.textContent = item.translation;
+              p.append(tr);
+            }
+            return p;
+          }),
+        );
+        this.exBox.hidden = items.length === 0;
       }
       close() {
         (this.card.removeAttribute(`data-open`), (this.onAction = null));
@@ -1098,9 +1171,11 @@
 ${PL.READING_PANEL_CSS}
 ${PL.SUBTITLE_DRAGGER_CSS}
 ${PL.FOCUS_DOCK_CSS}
+${PL.KNOWN_WORDS_CSS ?? ``}
 ${PL.RANGE_LOOP_CSS}
 ${PL.EXPORT_CSS}
 ${PL.PLAYER_MENU_CSS}
+${PL.PREVIEW_CSS ?? ``}
 /* [PolyLingo 0.6] display modes, side, lite mode, dock offsets */
 :host([data-view="primary"]) .slot[data-line="secondary"] .line,
 :host([data-view="secondary"]) .slot[data-line="primary"] .line { display: none !important; }
@@ -1178,6 +1253,10 @@ ${PL.PLAYER_MENU_CSS}
       rangeControl;
       // [PolyLingo 0.8] subtitle export widget
       exportControl;
+      // [PolyLingo 0.3] word preview widget (in the player menu)
+      previewControl;
+      previewHandler = null;
+      previewInfo = { ready: !1, key: `` };
       exportHandler = null;
       exportInfo = {
         primary: { code: ``, ready: !1 },
@@ -1250,6 +1329,7 @@ ${PL.PLAYER_MENU_CSS}
 
         this.panel = new PL.ReadingPanel(n, {
           segment: (text, language) => he(text, language),
+          paint: (el, language, text) => PL.knownWords?.paint(el, language, text),
           onCount: (position, total) => this.dock?.setCount(position, total),
           onWord: (hit) =>
             this.lookupHandler?.({
@@ -1337,6 +1417,17 @@ ${PL.PLAYER_MENU_CSS}
                   reason: `unavailable`,
                 },
             }),
+          // [PolyLingo 0.3] Preview the words of this video before watching.
+          createPreview: PL.createPreviewControl
+            ? () =>
+                PL.createPreviewControl(n, {
+                  onAction: (request) =>
+                    this.previewHandler?.(request) ?? {
+                      ok: !1,
+                      reason: `unavailable`,
+                    },
+                })
+            : void 0,
           onFocus: () => this.toggleFocus(),
           onReset: () => this.onResetLayout(),
           onAssign: (id, code) =>
@@ -1353,6 +1444,7 @@ ${PL.PLAYER_MENU_CSS}
         this.sceneButtons = this.menu.scene;
         this.rangeControl = this.menu.range;
         this.exportControl = this.menu.exportControl;
+        this.previewControl = this.menu.preview;
         this.badge = PL.createLoopBadge(n, {
           formatRange: PL.formatRange,
           onStop: () => this.rangeHandler?.(`toggle`),
@@ -1525,6 +1617,7 @@ ${PL.PLAYER_MENU_CSS}
         this.rangeControl.update(this.uiLang, this.rangeState, local);
         this.badge.update(this.uiLang, this.rangeState);
         this.exportControl.update(this.uiLang, this.exportInfo);
+        this.previewControl?.update(this.uiLang, this.previewInfo);
         this.panel.applyLabels(this.uiLang, codes);
         this.dragger.applyLabels(this.uiLang);
         this.dock.applyLabels(this.uiLang, codes, {
@@ -1576,6 +1669,15 @@ ${PL.PLAYER_MENU_CSS}
       setExportInfo(info) {
         this.exportInfo = info;
         this.exportControl.update(this.uiLang, info);
+      }
+      // ---- [PolyLingo 0.3] word preview -------------------------------------
+      setPreviewActionHandler(handler) {
+        this.previewHandler = handler;
+      }
+      /** @param {{ready:boolean, key:string}} info `key` is the video; a new video clears the last result */
+      setPreviewInfo(info) {
+        this.previewInfo = info;
+        this.previewControl?.update(this.uiLang, info);
       }
       setScenes(e) {
         this.panel.setTimeline(e);
@@ -1639,6 +1741,7 @@ ${PL.PLAYER_MENU_CSS}
           this.dock.isTyping() ||
           this.rangeControl.isTyping() ||
           this.exportControl.isTyping() ||
+          this.previewControl?.isTyping() ||
           this.menu.isCapturing()
         );
       }
@@ -2033,6 +2136,7 @@ ${PL.PLAYER_MENU_CSS}
             ((t.className = `w`),
               t.setAttribute(`data-w`, ``),
               (t.textContent = e.text),
+              PL.knownWords?.paint(t, n, e.text),
               i.push(t));
           } else i.push(e.text);
         e.replaceChildren(...i);
@@ -2040,6 +2144,18 @@ ${PL.PLAYER_MENU_CSS}
       refill(e, t) {
         let n = e.textContent;
         n && this.fill(e, n, t);
+      }
+      // [PolyLingo 0.3] Known words: set the marks again on the words that are on screen.
+      recolor() {
+        const known = PL.knownWords;
+        if (!known) return;
+        for (const [line, language] of [
+          [this.primaryLine, this.primaryLanguage],
+          [this.secondaryLine, this.secondaryLanguage],
+        ])
+          for (const w of line.querySelectorAll(`.w`))
+            known.paint(w, language, w.textContent);
+        this.panel.recolor?.();
       }
       setWordLookup(e) {
         let t = (e === null) != (this.lookupHandler === null);
@@ -2305,6 +2421,8 @@ ${PL.PLAYER_MENU_CSS}
       translation: `Sentence translation`,
       saveWord: `Save word`,
       savedWord: `Saved ✓`,
+      markKnown: `I know this word`,
+      knownWord: `Known ✓`,
       saveSentence: `Save sentence`,
       savedSentence: `Sentence saved ✓`,
       copy: `Copy`,
@@ -2316,6 +2434,12 @@ ${PL.PLAYER_MENU_CSS}
       error: `Could not save.`,
       speak: `Pronounce`,
       define: `Define`,
+      examples: `Examples`,
+      examplesLabel: `Earlier examples`,
+      noExamples: `No other examples yet. They come from your saved items and the videos you watched recently.`,
+      watchAt: `Watch at`,
+      mediaBusy: `Saving the picture and sound of this scene…`,
+      mediaSaved: `Picture and sound saved.`,
       definition: `Meaning`,
       wordTranslation: `Translation`,
       looking: `Looking up…`,
@@ -2329,6 +2453,8 @@ ${PL.PLAYER_MENU_CSS}
       translation: `ترجمة الجملة`,
       saveWord: `حفظ الكلمة`,
       savedWord: `تم الحفظ ✓`,
+      markKnown: `أعرف هذه الكلمة`,
+      knownWord: `أعرفها ✓`,
       saveSentence: `حفظ الجملة`,
       savedSentence: `الجملة محفوظة ✓`,
       copy: `نسخ`,
@@ -2340,6 +2466,12 @@ ${PL.PLAYER_MENU_CSS}
       error: `تعذّر الحفظ.`,
       speak: `نطق`,
       define: `المعنى`,
+      examples: `أمثلة`,
+      examplesLabel: `أمثلة سابقة`,
+      noExamples: `لا أمثلة أخرى بعد. تأتي من عناصرك المحفوظة ومن الفيديوهات التي شاهدتها مؤخرًا.`,
+      watchAt: `شاهد عند`,
+      mediaBusy: `جارٍ حفظ صورة هذا المشهد وصوته…`,
+      mediaSaved: `حُفظت الصورة والصوت.`,
       definition: `المعنى`,
       wordTranslation: `الترجمة`,
       looking: `جارٍ البحث…`,
@@ -2386,9 +2518,12 @@ ${PL.PLAYER_MENU_CSS}
         let f = this.session;
         if (!f) return;
         ((f.word = u), (f.sentence = d));
-        let [p, m] = await Promise.all([
+        let [p, m, known] = await Promise.all([
           t.store.isSaved(u.id),
           d ? t.store.isSaved(d.id) : Promise.resolve(!1),
+          PL.knownWords
+            ? PL.knownWords.isMarkedKnown(r.language, e.word)
+            : Promise.resolve(void 0),
         ]);
         o === this.serial &&
           this.session === f &&
@@ -2403,6 +2538,7 @@ ${PL.PLAYER_MENU_CSS}
               translationLanguage: c.translationLanguage,
               wordSaved: p,
               sentenceSaved: m,
+              known,
               placement: n.placement,
               strings: mt(t.ui()),
             },
@@ -2507,6 +2643,32 @@ ${PL.PLAYER_MENU_CSS}
                     ? r.offline
                     : r.noDefinition,
               );
+        } else if (e === `examples`) {
+          // [PolyLingo 0.4] earlier examples of the word: saved sentences and the cached subtitles
+          n.message(r.looking);
+          let found = [];
+          try {
+            found = await PL.loadExamples({
+              storage: chrome.storage.local,
+              language: t.word.language,
+              word: t.word.text,
+              skipText: t.sentence?.text ?? t.word.sentence ?? ``,
+              segment: (text, lang) => he(text, lang),
+              idOf: PL.knownWordId,
+            });
+          } catch (error) {
+            console.error(`[PolyLingo] examples failed`, error);
+          }
+          if (this.session !== t) return;
+          found.length > 0
+            ? (n.message(``), n.showExamples(found, r.examplesLabel, r.watchAt))
+            : n.message(r.noExamples);
+        } else if (e === `known`) {
+          // [PolyLingo 0.3] mark or unmark the word as known (the subtitles repaint through the store's listeners)
+          if (!PL.knownWords) return;
+          const on = !n.knownOn;
+          await PL.knownWords.setKnown(t.word.language, t.word.text, on);
+          this.session === t && n.setKnown(on, r);
         } else {
           let i = e === `save-word` ? t.word : t.sentence;
           if (!i) return;
@@ -2523,7 +2685,13 @@ ${PL.PLAYER_MENU_CSS}
           let o = !a;
           (e === `save-word` ? (t.wordSaved = o) : (t.sentenceSaved = o),
             n.message(``),
-            n.update(t.wordSaved, t.sentenceSaved, r));
+            n.update(t.wordSaved, t.sentenceSaved, r),
+            o &&
+              this.deps.mediaOn?.() &&
+              (n.message(r.mediaBusy),
+              void this.deps.media(i).then((saved) => {
+                this.session === t && n.message(saved ? r.mediaSaved : ``);
+              })));
         }
       }
     },
@@ -3072,6 +3240,10 @@ ${PL.PLAYER_MENU_CSS}
         (this.overlay = new it(n.container)),
         (this.overlayContainer = n.container),
         this.overlay.setLayout(this.layout),
+        this.unsubKnown?.(),
+        (this.unsubKnown = PL.knownWords?.subscribe(() =>
+          this.overlay?.recolor(),
+        )),
         (this.timelineKey = null));
       let r = this.overlay;
       (r.applySettings(this.settings),
@@ -3089,6 +3261,7 @@ ${PL.PLAYER_MENU_CSS}
         ),
         // [PolyLingo 0.8] Export the subtitles (HTML download or PDF preview).
         r.setExportActionHandler((request) => this.onExportAction(request)),
+        r.setPreviewActionHandler((request) => this.onPreviewAction(request)),
         // [PolyLingo 0.9] Shortcuts assigned from the player menu.
         r.setHotkeyHandlers(
           (id, code) => this.assignHotkey(id, code),
@@ -3194,6 +3367,10 @@ ${PL.PLAYER_MENU_CSS}
         primary: { code: this.primary.language, ready: this.primary.loaded !== null },
         secondary: { code: this.secondary.language, ready: this.secondary.loaded !== null },
       });
+      overlay.setPreviewInfo({
+        ready: this.primary.loaded !== null,
+        key: this.videoId ?? ``,
+      });
       this.publishCurrentScene();
     }
     /** Resolve the scene for the cues on screen and tell panel + practice engine. */
@@ -3267,6 +3444,9 @@ ${PL.PLAYER_MENU_CSS}
         replay: () => {
           this.practice?.replay();
         },
+        // [PolyLingo 0.4] picture and sound of the scene, when the setting is on
+        mediaOn: () => !!PL.extras?.get().sceneMedia,
+        media: (entry) => this.captureSceneMedia(entry),
         inside: (e) => this.overlay?.owns(e) ?? !1,
       });
     }
@@ -3485,6 +3665,111 @@ ${PL.PLAYER_MENU_CSS}
         return { ok: !1, reason: response?.reason === `too-large` ? `tooLarge` : `failed` };
       say(`pdfOpened`);
       return { ok: !0 };
+    }
+    // ---- [PolyLingo 0.4] picture and sound of the scene -------------------------
+    /**
+     * With the setting on, a newly saved item gets the current frame and the scene's sound (the scene is played
+     * once, then playback is put back). Never fails a save: any problem just leaves the item without media.
+     */
+    async captureSceneMedia(entry) {
+      if (!PL.extras?.get().sceneMedia || !PL.captureFrame || this.mediaBusy)
+        return !1;
+      const practice = this.practice,
+        context = practice?.context();
+      if (!practice || !context) return !1;
+      const video = practice.video,
+        offset = context.track.offsetSeconds,
+        start = context.current.startTime + offset,
+        end = context.current.endTime + offset;
+      this.mediaBusy = !0;
+      try {
+        const image = PL.captureFrame(video),
+          audio = await PL.recordSceneAudio(video, {
+            start,
+            end,
+            aborted: () => this.practice !== practice || !video.isConnected,
+          }),
+          media = PL.sanitizeMedia({ image, audio });
+        if (!media || !(await Te(entry.id))) return !1;
+        await chrome.storage.local.set({
+          [PL.MEDIA_PREFIX + entry.id]: { ...media, t: Date.now() },
+        });
+        return !0;
+      } catch (error) {
+        console.error(`[PolyLingo] scene media failed`, error);
+        return !1;
+      } finally {
+        this.mediaBusy = !1;
+      }
+    }
+    // ---- [PolyLingo 0.3] word preview -------------------------------------------
+    /**
+     * Compares the words of the loaded subtitles with what the learner knows, and saves the suggested new words
+     * (or marks them as known) on request. The numbers come from PL.analyzeVideo.
+     */
+    async onPreviewAction(request) {
+      const timeline = this.timeline,
+        primary = this.primary.loaded;
+      if (!timeline || !this.videoId || !primary) return { ok: !1, reason: `notReady` };
+      const language = this.primary.language,
+        known = PL.knownWords;
+      if (request?.type === `analyze`) {
+        const rows = PL.buildExportRows({
+          mode: this.secondary.loaded ? `both` : `primary`,
+          scenes: timeline.scenes,
+          primary: {
+            cues: primary.index.cues,
+            offset: this.settings.timing.primaryOffsetMs / 1e3,
+          },
+        });
+        await known?.ensure();
+        const result = PL.analyzeVideo({
+          rows,
+          language,
+          segment: (text, lang) => he(text, lang),
+          idOf: PL.knownWordId,
+          status: (lang, text) => (known ? known.status(lang, text) : `new`),
+        });
+        if (result.tokens === 0) return { ok: !1, reason: `empty` };
+        this.previewWords = new Map(result.words.map((word) => [word.id, word]));
+        return { ok: !0, result: { ...result, canMark: !!known } };
+      }
+      const words = this.previewWords ?? new Map();
+      const picked =
+        request?.type === `save-all`
+          ? [...words.values()]
+          : [words.get(request?.id)].filter(Boolean);
+      if (picked.length === 0) return { ok: !1, reason: `failed` };
+      if (request.type === `known`) {
+        if (!known) return { ok: !1, reason: `unavailable` };
+        await known.setKnown(language, picked[0].text, !0);
+        return { ok: !0 };
+      }
+      if (request.type !== `save` && request.type !== `save-all`)
+        return { ok: !1, reason: `failed` };
+      const translationLanguage = this.secondary.loaded ? this.secondary.language : ``;
+      let saved = 0;
+      for (const word of picked) {
+        const entry = j(
+          {
+            kind: `word`,
+            text: word.text,
+            sentence: word.sentence,
+            language,
+            translation: word.translation,
+            translationLanguage: word.translation ? translationLanguage : ``,
+            videoId: this.videoId,
+            time: word.time,
+          },
+          Date.now(),
+        );
+        if (!entry) continue;
+        const outcome = await Ee(entry);
+        if (outcome === `full`) return { ok: !1, reason: `full`, saved };
+        if (outcome === `error`) return { ok: !1, reason: `failed`, saved };
+        if (outcome === `saved`) saved++;
+      }
+      return { ok: !0, saved };
     }
     // ---- [PolyLingo 0.7] range loop -------------------------------------------
     /** What the A / B marks capture: the edge of the scene on screen, else the exact playback time. */
@@ -3769,6 +4054,7 @@ ${PL.PLAYER_MENU_CSS}
       }
       overlay.dock.setSaved(!0);
       overlay.toast(m.saved);
+      void this.captureSceneMedia(entry);
     }
     refreshSaved() {
       const overlay = this.overlay;
@@ -3821,6 +4107,8 @@ ${PL.PLAYER_MENU_CSS}
         this.sync?.stop(),
         (this.sync = null),
         (this.syncVideo = null),
+        this.unsubKnown?.(),
+        (this.unsubKnown = void 0),
         this.overlay?.destroy(),
         (this.overlay = null),
         (this.overlayContainer = null));

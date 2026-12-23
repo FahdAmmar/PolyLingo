@@ -177,7 +177,8 @@
      *          onSplitCommit:(percent:number)=>void,
      *          onCount?:(position:number,total:number)=>void,
      *          onWord?:(hit:{scene:number,line:'primary'|'secondary',word:string})=>void,
-     *          segment?:(text:string,language:string)=>Array<{text:string,word:boolean}>}} options
+     *          segment?:(text:string,language:string)=>Array<{text:string,word:boolean}>,
+     *          paint?:(el:HTMLElement,language:string,text:string)=>void}} options  `paint` marks a word by what the learner knows
      */
     constructor(doc, options) {
       this.doc = doc;
@@ -455,6 +456,16 @@
       line.title = LABELS[this.language].reveal;
     }
 
+    /** Sets the known-words marks again on the rows that are on screen (the learner marked or saved a word). */
+    recolor() {
+      if (!this.options.paint) return;
+      for (const row of this.list.querySelectorAll('.rp-row')) {
+        for (const [which, selector] of [['primary', '.rp-p'], ['secondary', '.rp-s']]) {
+          for (const w of row.querySelectorAll(`${selector} .w`)) this.options.paint(w, this.languages[which], w.textContent ?? '');
+        }
+      }
+    }
+
     /** Plain text, or word spans (word card) and highlight marks — always through textContent. */
     fillLine(el, text, which) {
       const ranges = this.query ? findRanges(text, this.query) : [];
@@ -469,6 +480,7 @@
             const span = this.doc.createElement('span');
             span.className = 'w';
             span.textContent = segment.text;
+            this.options.paint?.(span, this.languages[which], segment.text);
             if (ranges.length > 0 && overlaps(ranges, start, at)) span.classList.add('hit');
             nodes.push(span);
           } else if (ranges.length > 0 && (/[\p{L}\p{N}]/u.test(segment.text) ? overlaps(ranges, start, at) : inside(ranges, start, at))) {

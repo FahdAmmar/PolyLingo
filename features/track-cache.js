@@ -9,7 +9,8 @@
  * - Extension storage, NOT IndexedDB: a content script's IndexedDB belongs to the page origin,
  *   so youtube.com's own scripts could read what the extension stored there.
  * - A hard byte budget (default 3 MB) and a video limit; the least recently used video goes first.
- *   chrome.storage.local has a 10 MB quota that the saved vocabulary shares.
+ *   The manifest asks for `unlimitedStorage`, so there is no 10 MB quota; the 3 MB budget is deliberate: the cache is
+ *   disposable, and a small cache keeps full reads of storage cheap in browsers without `storage.getKeys`.
  * - One record per video holds all its tracks; a small index records time + size.
  * - Best effort: every failure is swallowed and means "not cached".
  * - Concurrent tabs: the index is last-writer-wins, so a rare orphaned record can remain until

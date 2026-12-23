@@ -11,7 +11,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
 // parks it in session storage (memory only, cleared when the browser closes) and opens the extension's
 // preview page, which prints it. The preview page deletes the record as soon as it has read it, and
 // anything left behind is swept on the next export. The same validator runs on both sides of the message.
-importScripts('features/scene-timeline.js', 'features/export-doc.js', 'features/lookup-service.js');
+importScripts('features/scene-timeline.js', 'features/export-doc.js', 'features/lookup-service.js', 'features/stats.js', 'features/srs.js', 'features/vocab-tools.js', 'features/review-reminder.js');
 
 const EXPORT_KEY_PREFIX = 'polylingo.export.';
 const EXPORT_TTL_MS = 30 * 60 * 1000;
@@ -122,4 +122,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // A closed tab leaves nothing behind (tab ids are not reused within a session, but the entry is dead weight).
 chrome.tabs.onRemoved.addListener((tabId) => {
   chrome.storage.session.remove(TAB_STATE_PREFIX + tabId).catch(() => {});
+});
+
+// [PolyLingo 0.4] Review reminder (optional, off by default).
+// While it is on, one alarm per hour counts the cards that are due, shows the number on the toolbar icon and,
+// once a day after the chosen hour, shows one notification. `alarms` and `notifications` are optional
+// permissions: until they are granted those APIs do not exist, hence the checks. A click on the notification
+// opens the review page. The settings page turns the reminder on and off; this worker only reacts.
+// (Its helper scripts are loaded by the single importScripts call at the top: the Firefox build turns that one call
+// into the manifest's script list, so there must be only one.)
+const reminder = self.PolyLingoFeatures.createReminder({ api: chrome, features: self.PolyLingoFeatures });
+
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === self.PolyLingoFeatures.ALARM_NAME) reminder.run().catch((error) => console.error('[PolyLingo] reminder failed', error));
+  });
+}
+if (chrome.notifications) {
+  chrome.notifications.onClicked.addListener((id) => {
+    if (id !== self.PolyLingoFeatures.NOTIFICATION_ID) return;
+    chrome.tabs.create({ url: chrome.runtime.getURL('hub/hub.html#review') }).catch(() => {});
+    chrome.notifications.clear(id);
+  });
+}
+// Alarms are not guaranteed to survive a browser restart or an update: put the alarm back, then refresh the badge.
+chrome.runtime.onStartup.addListener(() => {
+  reminder.schedule().then(() => reminder.run()).catch(() => {});
+});
+chrome.runtime.onInstalled.addListener(() => {
+  reminder.schedule().catch(() => {});
 });

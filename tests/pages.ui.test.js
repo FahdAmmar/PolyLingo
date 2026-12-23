@@ -278,7 +278,7 @@ test('hub: tabs follow the ARIA tab pattern — one tab stop, arrow keys move an
   const p = await open('hub/hub.html', { sync: { 'polylingo.settings': { uiLanguage: 'ar' } } });
   await waitFor(() => $(p.document, '#tab-review[aria-selected="true"]'), { label: 'first tab' });
   const tabs = $$(p.document, '[role=tab]');
-  assert.deepEqual(tabs.map((t) => t.tabIndex), [0, -1, -1, -1, -1], 'roving tabindex');
+  assert.deepEqual(tabs.map((t) => t.tabIndex), [0, -1, -1, -1, -1, -1], 'roving tabindex');
   assert.ok(tabs.every((t) => t.getAttribute('aria-controls') === 'panel'));
   tabs[0].focus();
   tabs[0].dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
@@ -286,4 +286,132 @@ test('hub: tabs follow the ARIA tab pattern — one tab stop, arrow keys move an
   p.document.activeElement.dispatchEvent(new p.window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
   await waitFor(() => $(p.document, '#tab-settings[aria-selected="true"]'), { label: 'End' });
   assert.equal(p.document.activeElement.id, 'tab-settings');
+});
+
+test('hub: backup tab saves a file and restores it into an empty profile without touching the cache', { skip }, async () => {
+  const stats = { v: 1, days: { [new Date().toISOString().slice(0, 10)]: { ms: 120000, words: 2, sentences: 0, replays: 0, reviews: 1, dictations: 0 } } };
+  const source = await open('hub/hub.html', { seed: { ...seedVocab, 'polylingo.stats': stats, 'polylingo.tc.index': { big: 'cache' } } });
+  await route(source, 'backup');
+  await waitFor(() => $(source.document, '#bk-prefs'), { label: 'backup tab' });
+  assert.match(text($(source.document, '.card')), /2 now/);
+  $$(source.document, 'button').find((b) => text(b) === 'Download backup').click();
+  await waitFor(() => source.window.__downloads?.length === 1, { label: 'download' });
+  assert.match(source.window.__downloads[0], /^polylingo-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  const json = await readBlob(source.window, source.window.__blobs[0]);
+  const file = JSON.parse(json);
+  assert.equal(file.format, 'polylingo-backup');
+  assert.deepEqual(Object.keys(file.data.vocab).sort(), ['s:de:dQw4w9WgXcQ:30000', 'w:de:kaffee']);
+  assert.equal(file.data.preferences, undefined, 'settings stay out by default');
+  assert.ok(!json.includes('cache'), 'the subtitle cache is not exported');
+
+  const target = await open('hub/hub.html');
+  await route(target, 'backup');
+  const input = await waitFor(() => $(target.document, '#bk-file'), { label: 'file input' });
+  const pick = (content) => {
+    Object.defineProperty(input, 'files', { configurable: true, value: [new target.window.File([content], 'b.json')] });
+    input.dispatchEvent(new target.window.Event('change'));
+  };
+  pick('{"nope":1}');
+  await waitFor(() => text($(target.document, '.toast')).includes('not a PolyLingo backup'), { label: 'invalid file message' });
+  pick(json);
+  await waitFor(() => $(target.document, '#bk-restore-prefs'), { label: 'preview' });
+  assert.equal($(target.document, '#bk-restore-prefs').disabled, true, 'no settings in this file');
+  assert.match(text($(target.document, '[aria-labelledby=bk-found-h]')), /2 saved words and sentences/);
+  $$(target.document, 'button').find((b) => text(b) === 'Restore now').click();
+  await waitFor(() => 'polylingo.vocab.w:de:kaffee' in target.chrome.storage.local.data, { label: 'restored' });
+  assert.ok('polylingo.vocab.s:de:dQw4w9WgXcQ:30000' in target.chrome.storage.local.data);
+  assert.deepEqual(Object.keys(target.chrome.storage.local.data['polylingo.stats'].days), Object.keys(stats.days));
+  assert.ok(!('polylingo.tc.index' in target.chrome.storage.local.data));
+  assert.deepEqual(target.errors, []);
+});
+
+test('hub: the target-recall setting is saved and used by the review screen', { skip }, async () => {
+  const p = await open('hub/hub.html', { seed: seedVocab });
+  await route(p, 'settings');
+  const select = await waitFor(() => $(p.document, '#retention'), { label: 'retention select' });
+  assert.equal(select.value, '0.9');
+  select.value = '0.95';
+  select.dispatchEvent(new p.window.Event('change'));
+  await waitFor(() => p.chrome.storage.local.data['polylingo.hub']?.retention === 0.95, { label: 'saved' });
+  await route(p, 'review');
+  $$(p.document, 'button').find((b) => text(b) === 'Start').click();
+  await waitFor(() => $(p.document, '.q-text'), { label: 'card' });
+  assert.deepEqual(p.errors, []);
+});
+
+test('hub: the reminder switch asks for the two permissions, schedules the alarm, and gives everything back when turned off', { skip }, async () => {
+  const p = await open('hub/hub.html', { seed: seedVocab, chromeOptions: { grantOnRequest: true } });
+  await route(p, 'settings');
+  const toggle = await waitFor(() => $(p.document, '#reminder'), { label: 'reminder switch' });
+  assert.equal(toggle.checked, false);
+  toggle.click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.reminder']?.enabled === true, { label: 'enabled' });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.state.requested.at(-1))), { permissions: ['alarms', 'notifications'] });
+  assert.deepEqual(JSON.parse(JSON.stringify(p.state.alarms['polylingo-review'])), { delayInMinutes: 1, periodInMinutes: 60 });
+  p.document.querySelector('#reminder-hour').value = '7';
+  p.document.querySelector('#reminder-hour').dispatchEvent(new p.window.Event('change'));
+  await waitFor(() => p.chrome.storage.local.data['polylingo.reminder'].hour === 7, { label: 'hour saved' });
+  assert.equal(p.chrome.storage.local.data['polylingo.reminder'].enabled, true, 'saving the hour keeps the switch');
+  toggle.click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.reminder'].enabled === false, { label: 'disabled' });
+  assert.deepEqual(Object.keys(p.state.alarms), []);
+  assert.equal(p.state.badge, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(p.state.removed.at(-1))), { permissions: ['alarms', 'notifications'] });
+  assert.equal(p.chrome.storage.local.data['polylingo.reminder'].hour, 7, 'the chosen hour is kept');
+  assert.deepEqual(p.errors, []);
+});
+
+test('hub: if the browser refuses the permissions the reminder stays off', { skip }, async () => {
+  const p = await open('hub/hub.html', { seed: seedVocab, chromeOptions: { grantOnRequest: false } });
+  await route(p, 'settings');
+  const toggle = await waitFor(() => $(p.document, '#reminder'), { label: 'reminder switch' });
+  toggle.click();
+  await waitFor(() => toggle.checked === false && text($(p.document, '.toast')).includes('did not grant'), { label: 'denied message' });
+  assert.equal(p.chrome.storage.local.data['polylingo.reminder']?.enabled ?? false, false);
+  assert.deepEqual(Object.keys(p.state.alarms), []);
+});
+
+const JPEG_B64 = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]).toString('base64');
+const MEDIA_SEED = {
+  ...seedVocab,
+  'polylingo.media.w:de:kaffee': { image: `data:image/jpeg;base64,${JPEG_B64}`, audio: `data:audio/webm;codecs=opus;base64,${Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1, 2]).toString('base64')}`, t: 1 },
+  'polylingo.media.w:de:ghost': { image: `data:image/jpeg;base64,${JPEG_B64}` },
+};
+const readBytes = (window, blob) => new Promise((resolve, reject) => { const r = new window.FileReader(); r.onload = () => resolve(new Uint8Array(r.result)); r.onerror = reject; r.readAsArrayBuffer(blob); });
+
+test('hub library: the Anki package with pictures and sounds is a zip with the notes, the media and a README', { skip }, async () => {
+  const p = await open('hub/hub.html', { seed: MEDIA_SEED });
+  await route(p, 'library');
+  const button = await waitFor(() => $(p.document, '#anki-media'), { label: 'media button' });
+  assert.match(text(button), /\(\.zip, 1 items\)/, 'only media of saved items are counted');
+  button.click();
+  await waitFor(() => p.window.__downloads?.includes('polylingo-anki-with-media.zip'), { label: 'zip download' });
+  const bytes = await readBytes(p.window, p.window.__blobs.at(-1));
+  assert.deepEqual([...bytes.subarray(0, 2)], [0x50, 0x4b]);
+  const listing = Buffer.from(bytes).toString('latin1');
+  for (const name of ['README.txt', 'basic.txt', 'media/polylingo-']) assert.ok(listing.includes(name), name);
+  assert.ok(!listing.includes('ghost'), 'media of an item that is not saved never leaves');
+  assert.match(listing, /\[sound:polylingo-[0-9a-f]{8}\.webm\]/);
+  assert.match(listing, /<img src="polylingo-[0-9a-f]{8}\.jpg">/);
+  assert.match(text($(p.document, '.toast')), /1 items with pictures or sounds/);
+  assert.deepEqual(p.errors, []);
+});
+
+test('hub library: with no pictures or sounds saved the media button is not offered', { skip }, async () => {
+  const p = await open('hub/hub.html', { seed: seedVocab });
+  await route(p, 'library');
+  await waitFor(() => $(p.document, '#deck'), { label: 'library' });
+  assert.equal($(p.document, '#anki-media'), null);
+});
+
+test('hub settings: the picture-and-sound switch is saved, and one button deletes every picture and sound but no saved item', { skip }, async () => {
+  const p = await open('hub/hub.html', { seed: MEDIA_SEED });
+  await route(p, 'settings');
+  const toggle = await waitFor(() => $(p.document, '#media'), { label: 'switch' });
+  assert.equal(toggle.checked, false);
+  toggle.click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.extras']?.sceneMedia === true, { label: 'saved' });
+  $(p.document, '#clear-media').click();
+  await waitFor(() => Object.keys(p.chrome.storage.local.data).every((k) => !k.startsWith('polylingo.media.')), { label: 'media gone' });
+  assert.ok('polylingo.vocab.w:de:kaffee' in p.chrome.storage.local.data, 'the saved words stay');
 });

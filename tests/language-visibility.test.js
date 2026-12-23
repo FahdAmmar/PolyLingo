@@ -118,7 +118,7 @@ test('popup: the buttons and the note speak Arabic when the interface is Arabic'
   await waitFor(() => p.$('.lang-note'));
   assert.match(p.$('.lang-note').textContent, /اللغة الثانوية/);
   assert.match(p.$('[data-testid="toggle-primary"]').getAttribute('aria-label'), /إظهار على الفيديو/);
-  assert.equal(p.w.document.documentElement.dir, 'rtl');
+  await waitFor(() => p.w.document.documentElement.dir === 'rtl', { label: 'document direction' }); // set by an effect after the first paint
 });
 
 // ---- settings page ------------------------------------------------------------------------------------

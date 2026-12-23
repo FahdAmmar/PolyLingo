@@ -25,7 +25,25 @@
 
   const extras = PL.createExtrasStore({ storage: chrome.storage.local, onChanged: chrome.storage.onChanged });
   PL.extras = extras;
-  extras.init().catch(() => {});
+  const extrasReady = extras.init().catch(() => {});
+
+  // ---- known words (marks in the subtitles, "I know this word" in the card) ---------------------------------
+  // Created whenever the module is present; it reads the storage lazily and paints only while the setting is on.
+  guard('known words', () => {
+    if (!PL.createKnownWords) return;
+    const known = PL.createKnownWords({
+      storage: chrome.storage.local,
+      onChanged: chrome.storage.onChanged,
+      enabled: () => extras.get().knownColors === true,
+    });
+    PL.knownWords = known;
+    // The extras store re-reads its own key; this only has to react when the switch itself changes.
+    chrome.storage.onChanged.addListener((changes, area) => {
+      // Deferred: the extras store updates its own copy in a listener of its own, which may run after this one.
+      if (area === 'local' && changes[PL.EXTRAS_KEY]) setTimeout(() => known.refresh(), 0);
+    });
+    extrasReady.then(() => known.refresh());
+  });
 
   // ---- word tools for the card --------------------------------------------
   const sendToWorker = (message) =>

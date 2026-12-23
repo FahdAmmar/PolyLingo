@@ -38,13 +38,14 @@ const plain = (value) => (value === undefined ? undefined : JSON.parse(JSON.stri
 /** Load service-worker.js with a recording fake of the extension APIs. */
 function loadWorker({ session = {}, failSet = null, permission = false, fetchImpl = null } = {}) {
   const store = new Map(Object.entries(session));
-  const state = { created: [], tabMessages: [], listeners: { message: [], command: [], installed: [], tabRemoved: [] } };
+  const state = { created: [], tabMessages: [], listeners: { message: [], command: [], installed: [], startup: [], tabRemoved: [] } };
   const chrome = {
     permissions: { contains: async () => permission },
     runtime: {
       id: EXTENSION_ID,
       getURL: (file) => `chrome-extension://${EXTENSION_ID}/${file}`,
       onInstalled: { addListener: (fn) => state.listeners.installed.push(fn) },
+      onStartup: { addListener: (fn) => state.listeners.startup.push(fn) },
       onMessage: { addListener: (fn) => state.listeners.message.push(fn) },
     },
     commands: { onCommand: { addListener: (fn) => state.listeners.command.push(fn) } },

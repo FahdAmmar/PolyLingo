@@ -24,7 +24,7 @@
       const state = { entries: [], srs: null, prefs: null, stop: null };
 
       async function load() {
-        const all = await chrome.storage.local.get(null);
+        const all = await PL.readStored(chrome.storage.local, { prefixes: [PL.VOCAB_PREFIX], exact: [PL.SRS_KEY, HubTabs.PREFS_KEY] });
         state.entries = PL.readVocab(all);
         state.srs = PL.sanitizeSrsData(all[PL.SRS_KEY]);
         state.prefs = HubTabs.sanitizePrefs(all[HubTabs.PREFS_KEY]);
@@ -136,7 +136,7 @@
 
           const grade = async (g) => {
             cardCtl.abort();
-            state.srs = PL.applyGrade(state.srs, entry.id, g, Date.now(), PL.dayKey(Date.now()));
+            state.srs = PL.applyGrade(state.srs, entry.id, g, Date.now(), PL.dayKey(Date.now()), { retention: state.prefs.retention });
             done.count += 1;
             if (result) done.accuracy.push(result.accuracy);
             await Promise.all([PL.saveSrs(chrome.storage.local, state.srs), ctx.writer.add(dictation ? 'dictations' : 'reviews')]);
@@ -145,7 +145,7 @@
 
           const showGrades = () => {
             gradesShown = true;
-            const preview = PL.previewIntervals(item.state, Date.now());
+            const preview = PL.previewIntervals(item.state, Date.now(), { retention: state.prefs.retention });
             grades.replaceChildren(...PL.SRS_GRADES.map((g, i) => h('button', {
               type: 'button', dataset: { g }, ...(suggested === g ? { 'data-suggested': '' } : {}), onclick: () => { void grade(g); },
             }, h('span', { text: `${i + 1} · ${t(`grade.${g}`)}` }), h('small', { text: PL.formatInterval(preview[g], ui) }))));

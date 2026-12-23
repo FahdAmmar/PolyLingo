@@ -8,7 +8,10 @@
     id: 'progress',
     async render(root, ctx) {
       const { t, ui } = ctx;
-      const [stats, all] = await Promise.all([PL.loadStats(chrome.storage.local), chrome.storage.local.get(null)]);
+      const [stats, all] = await Promise.all([
+        PL.loadStats(chrome.storage.local),
+        PL.readStored(chrome.storage.local, { prefixes: [PL.VOCAB_PREFIX], exact: [PL.SRS_KEY] }),
+      ]);
       const now = Date.now();
       const today = PL.dayKey(now);
       const sum = PL.summarizeStats(stats, today);

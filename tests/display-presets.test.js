@@ -45,7 +45,9 @@ test('the high-contrast preset really has high contrast (WCAG AAA, 7:1) even at 
 
 test('extras: defaults, sanitizing, cached store with subscribe and merge-on-set', async () => {
   assert.deepEqual(X.sanitizeExtras(undefined), X.defaultExtras());
-  assert.deepEqual(X.sanitizeExtras({ smartAsr: 'yes', speakRate: 99, definitionLang: 'Arabic!', dictionary: true }), { version: 1, smartAsr: true, channelPairs: true, dictionary: true, definitionLang: 'auto', speakRate: 1.5 });
+  assert.deepEqual(X.sanitizeExtras({ smartAsr: 'yes', speakRate: 99, definitionLang: 'Arabic!', dictionary: true }), { version: 1, smartAsr: true, channelPairs: true, dictionary: true, knownColors: false, sceneMedia: false, definitionLang: 'auto', speakRate: 1.5 });
+  assert.equal(X.sanitizeExtras({ knownColors: true }).knownColors, true);
+  assert.equal(X.sanitizeExtras({ knownColors: 'yes' }).knownColors, false, 'off unless it is exactly true');
   const data = {};
   let changed;
   const storage = { get: async (k) => ({ [k]: data[k] }), set: async (o) => Object.assign(data, o) };

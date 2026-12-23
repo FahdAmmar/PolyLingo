@@ -46,7 +46,7 @@
   const T = {
     en: {
       menu: 'PolyLingo menu', title: 'PolyLingo', keys: 'Shortcuts', back: 'Back', close: 'Close',
-      scene: 'Scenes', range: 'Repeat a range', subtitles: 'Subtitles', tools: 'Tools',
+      scene: 'Scenes', range: 'Repeat a range', preview: 'Preview', subtitles: 'Subtitles', tools: 'Tools',
       press: 'Press a key…', none: 'None', resetKey: 'Restore the default',
       hint: 'Click a shortcut, then press the new key. Esc cancels, Backspace clears.',
       disabled: 'Shortcuts are turned off in the extension settings.', saved: 'Saved',
@@ -67,7 +67,7 @@
     },
     ar: {
       menu: 'قائمة PolyLingo', title: 'PolyLingo', keys: 'الاختصارات', back: 'رجوع', close: 'إغلاق',
-      scene: 'المشاهد', range: 'تكرار مقطع', subtitles: 'الترجمة', tools: 'أدوات',
+      scene: 'المشاهد', range: 'تكرار مقطع', preview: 'معاينة', subtitles: 'الترجمة', tools: 'أدوات',
       press: 'اضغط مفتاحًا…', none: 'بدون', resetKey: 'استعادة الافتراضي',
       hint: 'اضغط على الاختصار ثم اضغط المفتاح الجديد. Esc للإلغاء وBackspace للحذف.',
       disabled: 'الاختصارات متوقفة من إعدادات الإضافة.', saved: 'تم الحفظ',
@@ -159,7 +159,7 @@
    * @param {Document} doc
    * @param {{
    *   actions:Array<{id:string,group:string,def:string|null}>,
-   *   createScene:()=>object, createRange:()=>object, createExport:()=>object,
+   *   createScene:()=>object, createRange:()=>object, createExport:()=>object, createPreview?:()=>object,
    *   onFocus:()=>void, onReset:()=>void,
    *   onAssign:(id:string, code:string|null)=>({ok:boolean,reason?:string,with?:string}),
    *   onResetKey:(id:string)=>({ok:boolean,reason?:string,with?:string}),
@@ -175,6 +175,8 @@
     const scene = lazy(options.createScene);
     const range = lazy(options.createRange);
     const exportControl = lazy(options.createExport);
+    // [PolyLingo 0.3] optional: the word preview section
+    const preview = options.createPreview ? lazy(options.createPreview) : null;
 
     let language = 'en';
     let keyState = { codes: {}, enabled: true };
@@ -219,6 +221,7 @@
         ui.focusButton,
         section('scene', scene.build().element),
         section('range', range.build().element),
+        ...(preview ? [section('preview', preview.build().element)] : []),
         section('subtitles', exportControl.build().element),
         ui.resetButton,
       );
@@ -285,6 +288,7 @@
       ui.closeButton.setAttribute('aria-label', m.close);
       ui.headings.scene.textContent = m.scene;
       ui.headings.range.textContent = m.range;
+      if (ui.headings.preview) ui.headings.preview.textContent = m.preview;
       ui.headings.subtitles.textContent = m.subtitles;
       for (const group of GROUPS) if (ui.headings[`k-${group}`]) ui.headings[`k-${group}`].textContent = m[group];
       ui.hint.textContent = m.hint;
@@ -445,6 +449,7 @@
       scene,
       range,
       exportControl,
+      preview,
       isOpen: () => isOpen,
       label: () => t().menu,
       isCapturing: () => capture !== null,
@@ -495,6 +500,7 @@
         scene.destroy();
         range.destroy();
         exportControl.destroy();
+        preview?.destroy();
         element.remove();
       },
     };

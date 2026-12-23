@@ -92,6 +92,26 @@
     return out.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
   }
 
+  /**
+   * Reads only the keys a page needs. `area.get(null)` also returns the subtitle cache (up to 3 MB) and every other
+   * key, so the hub pages ask for the key names first (`getKeys`, Chrome 130+) and fall back to reading everything
+   * where that call does not exist.
+   * @param {{get:(keys:any)=>Promise<Record<string,unknown>>, getKeys?:()=>Promise<string[]>}} area
+   * @param {{prefixes?:string[], exact?:string[]}} [want]
+   * @returns {Promise<Record<string, unknown>>}
+   */
+  async function readStored(area, { prefixes = [], exact = [] } = {}) {
+    if (typeof area.getKeys === 'function') {
+      try {
+        const keys = (await area.getKeys()).filter((key) => exact.includes(key) || prefixes.some((p) => key.startsWith(p)));
+        return keys.length === 0 ? {} : await area.get(keys);
+      } catch {
+        // fall through to the full read
+      }
+    }
+    return area.get(null);
+  }
+
   /** Entry for a word or sentence picked outside YouTube (the local player). Same ids as the content script. */
   function makeEntry(input, createdAt) {
     const kind = input.kind === 'sentence' ? 'sentence' : 'word';
@@ -133,7 +153,8 @@
    * Anki import file. Import with File > Import; the header lines select the note type and deck.
    * @param {VocabEntry[]} entries
    * @param {'basic'|'cloze'} mode
-   * @param {{deck?:string}} [options]
+   * @param {{deck?:string, media?:Record<string, {image?:string, audio?:string}>}} [options]
+   *   `media` maps an item id to the file names of its picture and sound; they go on the back of the card.
    * @returns {{text:string, count:number, skipped:number}}
    */
   function toAnkiTsv(entries, mode, options = {}) {
@@ -142,7 +163,9 @@
     let skipped = 0;
     for (const entry of entries) {
       const tags = ['polylingo', `lang_${baseLanguage(entry.language)}`, entry.videoId ? `video_${entry.videoId}` : ''].filter(Boolean).join(' ');
-      const extra = [entry.translation ? withBreaks(entry.translation) : '', entry.note ? withBreaks(entry.note) : ''].filter(Boolean).join('<br>');
+      const files = options.media?.[entry.id];
+      const media = [files?.image ? `<img src="${files.image}">` : '', files?.audio ? `[sound:${files.audio}]` : ''].filter(Boolean).join('<br>');
+      const extra = [entry.translation ? withBreaks(entry.translation) : '', entry.note ? withBreaks(entry.note) : '', media].filter(Boolean).join('<br>');
       if (mode === 'cloze') {
         const cloze = entry.kind === 'word' && entry.sentence ? makeCloze(entry.sentence, entry.text, entry.language) : null;
         if (!cloze) { skipped++; continue; }
@@ -189,7 +212,7 @@
   }
 
   return {
-    VOCAB_PREFIX, baseLanguage, wordId, sentenceId, sanitizeVocabEntry: sanitizeEntry, readVocab, makeVocabEntry: makeEntry,
+    VOCAB_PREFIX, baseLanguage, wordId, sentenceId, sanitizeVocabEntry: sanitizeEntry, readVocab, readStored, makeVocabEntry: makeEntry,
     locateWord, makeCloze, makeBlank, toAnkiTsv, buildWorksheet, vocabToCsv: toCsv,
   };
 });

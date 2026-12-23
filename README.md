@@ -4,7 +4,7 @@
 
 **Dual subtitles for learning languages on YouTube — private, no account.**
 
-![Version](https://img.shields.io/badge/version-0.1.3-2dd4bf?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.4.0-2dd4bf?style=flat-square)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![No account](https://img.shields.io/badge/account-not%20needed-success?style=flat-square)
 ![No tracking](https://img.shields.io/badge/tracking-none-success?style=flat-square)
@@ -58,6 +58,12 @@ Learning from videos is great, but it is hard to keep up: you see only one langu
 - 🔎 **Click any word** to hear it, see its meaning, and save the word or the whole sentence.
 - 🧠 **Practice & review**: saved words come back at the right time (spaced repetition) as fill-in-the-blank or dictation exercises. Export them to Anki or CSV.
 - 📤 **Export** the subtitles as HTML, PDF, or SRT.
+- 🎯 **FSRS review scheduling** with a target recall you choose, and a **known-words** view: new words underlined in the subtitles, words you know left plain.
+- 📚 **Examples** of a word from your saved items and recent videos, with a link to the second.
+- ⏰ **Review reminder** (optional): the number of due cards on the toolbar icon and one notification a day.
+- 🎴 **Anki cards with the picture and sound of the scene** (optional), as a ZIP with a README.
+- 🔎 **Word preview**: before you watch, see how many words are new and save the most frequent ones.
+- 💾 **Backup & restore**: keep your words, review schedule and progress in one file and bring them back after a reinstall.
 - 🎞️ **Local video player**: use your own video with your own `.srt` or `.vtt` subtitle files.
 
 **Your privacy comes first.** There is no account and no tracking. The subtitles come from YouTube's own caption tracks (uploaded or auto-translated by YouTube), so your texts are not sent to any other service. Your words and progress stay in your browser. The only permissions are `storage` and `unlimitedStorage`; the optional Wiktionary dictionary asks for one extra permission only if you turn it on.
@@ -101,6 +107,12 @@ PolyLingo is not in the browser stores yet, so you load it from the project fold
 | Repeat a part of the video | PolyLingo menu in the player bar → **Repeat a range** |
 | Download the subtitles | PolyLingo menu → **Export subtitles** → **Download HTML**, **Save as PDF**, or **Download SRT** |
 | Practice saved words | PolyLingo icon → **Practice & review** |
+| Earlier examples of a word | Click a word → **Examples** |
+| Remind me to review | Settings → **Reminder** |
+| Anki cards with pictures and sounds | Settings → *Save a picture and sound…*, then **Library** → *Anki with pictures and sounds* |
+| See which words are new before watching | Player menu → **Preview** |
+| Mark words I know | Click a word → **I know this word** · Settings → *Mark words by what I know* |
+| Back up or restore my data | **Practice & review** → **Backup** |
 | Use your own video | **Practice & review** → **Local video player**, then pick a video and one or two subtitle files |
 | Change a shortcut | PolyLingo menu in the player bar → **Shortcuts** |
 
@@ -120,6 +132,12 @@ More details: [CHANGELOG.md](CHANGELOG.md) · [Focus reading and exact timing](d
 </details>
 
 ---
+
+---
+
+## 🔮 Possible future additions
+
+- More interface languages (Arabic and English today).
 
 <div align="center">
 

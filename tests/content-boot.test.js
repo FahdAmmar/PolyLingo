@@ -493,3 +493,260 @@ test('focus reading: Escape does nothing when focus reading is off', { skip }, a
   assert.ok(!focusOn(p));
   assert.deepEqual(p.errors, []);
 });
+
+const KNOWN_LOCAL = {
+  'polylingo.extras': { version: 1, knownColors: true },
+  'polylingo.vocab.w:de:gern': { kind: 'word' },
+  'polylingo.srs': { v: 1, cards: { 'w:de:hätte': { phase: 'review', interval: 30 } } },
+};
+const mark = (p, word) => [...p.root().querySelectorAll('.line .w')].find((x) => x.textContent === word)?.getAttribute('data-k');
+
+test('known words: with the switch on, words are marked new, learning or known; the translation line is marked too', { skip }, async () => {
+  const p = await withCaptions({ local: KNOWN_LOCAL });
+  await waitFor(() => mark(p, 'gern') === 'learning', { label: 'marks painted' });
+  assert.equal(mark(p, 'ich'), 'new');
+  assert.equal(mark(p, 'hätte'), 'known');
+  assert.deepEqual(p.errors, []);
+});
+
+test('known words: off by default, no word carries a mark', { skip }, async () => {
+  const p = await withCaptions({ local: { 'polylingo.vocab.w:de:gern': { kind: 'word' } } });
+  assert.ok([...p.root().querySelectorAll('.line .w')].length > 0);
+  assert.equal(p.root().querySelectorAll('.line .w[data-k]').length, 0);
+});
+
+test('known words: switching it on repaints the words that are on screen, switching it off clears them', { skip }, async () => {
+  const p = await withCaptions({ local: { 'polylingo.vocab.w:de:gern': { kind: 'word' } } });
+  await p.chrome.storage.local.set({ 'polylingo.extras': { version: 1, knownColors: true } });
+  await waitFor(() => mark(p, 'gern') === 'learning', { label: 'on' });
+  await p.chrome.storage.local.set({ 'polylingo.extras': { version: 1, knownColors: false } });
+  await waitFor(() => p.root().querySelectorAll('.line .w[data-k]').length === 0, { label: 'off' });
+});
+
+test('word card: “I know this word” marks the word, repaints the subtitle and can be undone', { skip }, async () => {
+  const p = await withCaptions({ local: KNOWN_LOCAL });
+  await waitFor(() => mark(p, 'ich') === 'new', { label: 'marks painted' });
+  clickWord(p, 'ich');
+  await waitFor(() => cardButton(p, 'I know this word'), { label: 'card with the known button' });
+  cardButton(p, 'I know this word').click();
+  await waitFor(() => cardButton(p, 'Known ✓'), { label: 'button changed' });
+  assert.deepEqual(Object.keys(p.chrome.storage.local.data['polylingo.known']), ['w:de:ich']);
+  await waitFor(() => mark(p, 'ich') === 'known', { label: 'subtitle repainted' });
+  cardButton(p, 'Known ✓').click();
+  await waitFor(() => cardButton(p, 'I know this word'), { label: 'undone' });
+  assert.deepEqual(p.chrome.storage.local.data['polylingo.known'], {});
+  await waitFor(() => mark(p, 'ich') === 'new', { label: 'repainted again' });
+  assert.deepEqual(p.errors, []);
+});
+
+test('word card: the known button works with the marks switched off too', { skip }, async () => {
+  const p = await withCaptions();
+  clickWord(p, 'gern');
+  await waitFor(() => cardButton(p, 'I know this word'), { label: 'card' });
+  cardButton(p, 'I know this word').click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.known']?.['w:de:gern'] !== undefined, { label: 'stored' });
+  assert.equal(p.root().querySelectorAll('.line .w[data-k]').length, 0);
+});
+
+test('known words: the Focus reading list carries the same marks and follows a change', { skip }, async () => {
+  const p = await withCaptions({ local: KNOWN_LOCAL });
+  p.w.Element.prototype.scrollTo ??= function () {}; // jsdom has no scrolling
+  p.command('toggle-focus-reading');
+  await waitFor(() => focusOn(p), { label: 'focus on' });
+  const rowMark = (word) => [...p.root().querySelectorAll('.rp-row .rp-p .w')].find((x) => x.textContent === word)?.getAttribute('data-k');
+  await waitFor(() => rowMark('gern') === 'learning', { label: 'panel painted' });
+  assert.equal(rowMark('hätte'), 'known');
+  assert.equal(rowMark('ich'), 'new');
+  await p.chrome.storage.local.set({ 'polylingo.known': { 'w:de:ich': 1 } });
+  await waitFor(() => rowMark('ich') === 'known', { label: 'panel repainted' });
+  assert.deepEqual(p.errors, []);
+});
+
+// ---- word preview (player menu) -------------------------------------------------------------------------
+async function openPreview(options = {}) {
+  const p = await withCaptions(options);
+  p.root().querySelector('.fab').click();
+  const run = await waitFor(() => p.root().querySelector('.pv-run'), { label: 'preview section in the menu' });
+  return { p, run };
+}
+const pvWords = (p) => [...p.root().querySelectorAll('.pv-item .pv-w')].map((x) => x.textContent);
+
+test('preview: the menu lists the new words by frequency, leaves out short ones and reads the known ones', { skip }, async () => {
+  const { p, run } = await openPreview({ local: KNOWN_LOCAL });
+  run.click();
+  await waitFor(() => p.root().querySelector('.pv-item'), { label: 'suggestions' });
+  assert.match(p.root().querySelector('.pv-sum').textContent, /8 words, 8 different\. New to you: 6 different \(75%/);
+  assert.deepEqual(pvWords(p), ['einen', 'Kaffee', 'bitte', 'danke', 'schön'], 'gern is on the list, hätte is known, ich is too short');
+  assert.match(p.root().querySelector('.pv-bar').getAttribute('aria-label'), /Known 13%, on your list 13%, new 75%/);
+  assert.deepEqual(p.errors, []);
+});
+
+test('preview: + saves the word with its sentence and translation, and it leaves the list', { skip }, async () => {
+  const { p, run } = await openPreview();
+  run.click();
+  await waitFor(() => p.root().querySelector('.pv-item'), { label: 'suggestions' });
+  p.root().querySelector('.pv-item button[data-action="save"][data-id="w:de:kaffee"]').click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.vocab.w:de:kaffee'], { label: 'saved' });
+  const saved = p.chrome.storage.local.data['polylingo.vocab.w:de:kaffee'];
+  assert.equal(saved.kind, 'word');
+  assert.equal(saved.language, 'de');
+  assert.match(saved.sentence, /Kaffee/);
+  assert.equal(saved.translationLanguage, 'en');
+  assert.equal(saved.videoId, VIDEO);
+  await waitFor(() => !pvWords(p).includes('Kaffee'), { label: 'the word left the list' });
+  assert.deepEqual(p.errors, []);
+});
+
+test('preview: ✓ marks the word as known, and Save all saves what is listed', { skip }, async () => {
+  const { p, run } = await openPreview();
+  run.click();
+  await waitFor(() => p.root().querySelector('.pv-item'), { label: 'suggestions' });
+  p.root().querySelector('.pv-item button[data-action="known"][data-id="w:de:einen"]').click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.known']?.['w:de:einen'] !== undefined, { label: 'marked' });
+  await waitFor(() => !pvWords(p).includes('einen'), { label: 'gone from the list' });
+  const rest = pvWords(p).length;
+  assert.ok(rest >= 3);
+  p.root().querySelector('.pv-all').click();
+  await waitFor(() => Object.keys(p.chrome.storage.local.data).filter((k) => k.startsWith('polylingo.vocab.w:de:')).length === rest, { label: 'all saved' });
+  await waitFor(() => p.root().querySelectorAll('.pv-item').length === 0, { label: 'list empty' });
+  assert.match(p.root().querySelector('.pv-status').textContent, /No new words|Saved \d+ words/);
+  assert.deepEqual(p.errors, []);
+});
+
+test('preview: subtitle text is shown as text, never as markup', { skip }, async () => {
+  const hostile = [[0, 2000, 'ein <img src=x onerror=alert(1)> Kaffee']];
+  const p = await boot({ sync: SETTINGS });
+  await waitFor(() => p.w.__toMain.length > 0);
+  send(p.w, tracklist());
+  send(p.w, { type: 'capture', data: { videoId: VIDEO, lang: 'de', tlang: null, kind: 'asr', url: trackUrl('de', '&kind=asr'), body: json3(hostile) } });
+  await new Promise((r) => setTimeout(r, 150));
+  p.at(1);
+  await waitFor(() => p.root()?.querySelectorAll('.line .w').length > 0, { label: 'captions' });
+  p.root().querySelector('.fab').click();
+  const run = await waitFor(() => p.root().querySelector('.pv-run'), { label: 'section' });
+  run.click();
+  await waitFor(() => p.root().querySelector('.pv-item'), { label: 'suggestions' });
+  assert.equal(p.root().querySelector('.pv-list img'), null);
+  assert.equal(p.root().querySelectorAll('img').length, 0);
+});
+
+// ---- earlier examples of a word (word card) ---------------------------------------------------------------
+const EXAMPLE_LOCAL = {
+  'polylingo.vocab.w:de:gern': { kind: 'word', text: 'gern', language: 'de', sentence: 'Das mache ich gern am Abend.', videoId: 'abcdefghijk', time: 62 },
+  'polylingo.vocab.w:de:hätte': { kind: 'word', text: 'hätte', language: 'de', sentence: 'ich hätte gern', videoId: 'abcdefghijk', time: 0 },
+  'polylingo.tc.v.zzzzzzzzzzz': { t: 1, tracks: { 'de|asr|': [[5, 7, 'Ich singe gern <img src=x onerror=alert(1)>']], 'de|asr|en': [[5, 7, 'I like singing']] } },
+};
+
+test('word card: Examples lists earlier sentences with a link to the second, as text only, and skips the line on screen', { skip }, async () => {
+  const p = await withCaptions({ local: EXAMPLE_LOCAL });
+  clickWord(p, 'gern');
+  await waitFor(() => cardButton(p, 'Examples'), { label: 'Examples button' });
+  cardButton(p, 'Examples').click();
+  await waitFor(() => p.root().querySelector('.card .ex p'), { label: 'examples' });
+  const items = [...p.root().querySelectorAll('.card .ex p')];
+  assert.equal(items.length, 2);
+  assert.match(items[0].textContent, /^Das mache ich gern am Abend\. ▶ 1:02/);
+  const link = items[0].querySelector('a');
+  assert.equal(link.getAttribute('href'), 'https://www.youtube.com/watch?v=abcdefghijk&t=62s');
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.match(link.getAttribute('rel'), /noopener/);
+  assert.match(items[1].textContent, /Ich singe gern <img src=x onerror=alert\(1\)>/);
+  assert.equal(items[1].querySelector('img'), null, 'subtitle text is never markup');
+  assert.equal(items[1].querySelector('a').getAttribute('href'), 'https://www.youtube.com/watch?v=zzzzzzzzzzz&t=5s', 'a cached line links to its own video');
+  assert.ok(![...items].some((x) => x.textContent.startsWith('ich hätte gern')), 'the sentence on screen is not offered as an example');
+  assert.deepEqual(p.errors, []);
+});
+
+test('word card: Examples with nothing to show says so, calmly', { skip }, async () => {
+  const p = await withCaptions();
+  clickWord(p, 'gern');
+  await waitFor(() => cardButton(p, 'Examples'));
+  cardButton(p, 'Examples').click();
+  await waitFor(() => /No other examples yet/.test(p.root().querySelector('.card .msg').textContent), { label: 'message' });
+  assert.equal(p.root().querySelector('.card .ex p'), null);
+});
+
+// ---- picture and sound of the scene (setting "sceneMedia") ----------------------------------------------
+const JPEG_URL = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+/** Gives the jsdom page what a real browser has: a video that can be captured, a recorder and a canvas. */
+function enableCapture(p, { audioTracks = 1 } = {}) {
+  const { w, video } = p;
+  Object.defineProperties(video, { readyState: { value: 4 }, videoWidth: { value: 1280 }, videoHeight: { value: 720 }, isConnected: { value: true } });
+  // A video that seeks (and says so) and advances while it plays, on top of the harness clock.
+  const clock = Object.getOwnPropertyDescriptor(video, 'currentTime');
+  let playing = false;
+  let advanced = 0;
+  Object.defineProperty(video, 'currentTime', {
+    configurable: true,
+    get: () => { if (playing) advanced += 0.5; return clock.get.call(video) + advanced; },
+    set: (value) => { advanced = 0; clock.set.call(video, value); setTimeout(() => video.dispatchEvent(new w.Event('seeked')), 1); },
+  });
+  video.play = async () => { playing = true; };
+  video.pause = () => { playing = false; };
+  video.captureStream = () => ({ getAudioTracks: () => Array.from({ length: audioTracks }, () => ({})) });
+  w.HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
+  w.HTMLCanvasElement.prototype.toDataURL = () => JPEG_URL;
+  w.MediaStream = class { constructor(tracks) { this.tracks = tracks; } };
+  w.MediaRecorder = class {
+    static isTypeSupported(type) { return type === 'audio/webm;codecs=opus'; }
+    constructor() { this.state = 'inactive'; this.mimeType = 'audio/webm;codecs=opus'; }
+    start() { this.state = 'recording'; }
+    stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new w.Blob([new Uint8Array(500).fill(9)], { type: 'audio/webm;codecs=opus' }) }); setTimeout(() => this.onstop?.(), 1); }
+  };
+  if (typeof w.Blob.prototype.arrayBuffer !== 'function') {
+    w.Blob.prototype.arrayBuffer = function () { return new Promise((resolve) => { const r = new w.FileReader(); r.onload = () => resolve(r.result); r.readAsArrayBuffer(this); }); };
+  }
+}
+const MEDIA_ON = { 'polylingo.extras': { version: 1, sceneMedia: true } };
+
+test('scene media: saving a word with the setting on stores a picture and a sound clip, and playback is where it was', { skip }, async () => {
+  const p = await withCaptions({ local: MEDIA_ON });
+  enableCapture(p);
+  p.at(1);
+  clickWord(p, 'gern');
+  await waitFor(() => cardButton(p, 'Save word'), { label: 'card' });
+  cardButton(p, 'Save word').click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.media.w:de:gern'], { label: 'media stored', timeout: 6000 });
+  const media = p.chrome.storage.local.data['polylingo.media.w:de:gern'];
+  assert.match(media.image, /^data:image\/jpeg;base64,/);
+  assert.match(media.audio, /^data:audio\/webm;codecs=opus;base64,/);
+  await waitFor(() => /Picture and sound saved/.test(p.root().querySelector('.card .msg').textContent), { label: 'message' });
+  assert.ok(Math.abs(p.video.currentTime - 1) < 0.01, `playback restored to ${p.video.currentTime}`);
+  assert.deepEqual(p.errors, []);
+});
+
+test('scene media: removing the item removes its picture and sound; with the setting off nothing is captured', { skip }, async () => {
+  const p = await withCaptions({ local: MEDIA_ON });
+  enableCapture(p);
+  p.at(1);
+  clickWord(p, 'gern');
+  await waitFor(() => cardButton(p, 'Save word'));
+  cardButton(p, 'Save word').click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.media.w:de:gern'], { timeout: 6000 });
+  await waitFor(() => /Picture and sound saved/.test(p.root().querySelector('.card .msg').textContent));
+  cardButton(p, 'Saved ✓').click();
+  await waitFor(() => !p.chrome.storage.local.data['polylingo.vocab.w:de:gern'] && !p.chrome.storage.local.data['polylingo.media.w:de:gern'], { label: 'both removed' });
+
+  const off = await withCaptions();
+  enableCapture(off);
+  clickWord(off, 'gern');
+  await waitFor(() => cardButton(off, 'Save word'));
+  cardButton(off, 'Save word').click();
+  await waitFor(() => off.chrome.storage.local.data['polylingo.vocab.w:de:gern'], { label: 'saved' });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(Object.keys(off.chrome.storage.local.data).filter((k) => k.startsWith('polylingo.media.')).length, 0);
+});
+
+test('scene media: a browser that cannot record still saves the word, with the picture only', { skip }, async () => {
+  const p = await withCaptions({ local: MEDIA_ON });
+  enableCapture(p, { audioTracks: 0 });
+  p.at(1);
+  clickWord(p, 'gern');
+  await waitFor(() => cardButton(p, 'Save word'));
+  cardButton(p, 'Save word').click();
+  await waitFor(() => p.chrome.storage.local.data['polylingo.media.w:de:gern'], { timeout: 6000 });
+  const media = p.chrome.storage.local.data['polylingo.media.w:de:gern'];
+  assert.ok(media.image && !media.audio);
+  assert.ok(p.chrome.storage.local.data['polylingo.vocab.w:de:gern']);
+});

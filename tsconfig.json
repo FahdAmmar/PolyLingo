@@ -15,6 +15,6 @@
   "include": [
     "features/srs.js", "features/dictation.js", "features/stats.js", "features/vocab-tools.js", "features/subtitle-parse.js",
     "features/lookup-service.js", "features/extras-store.js", "features/channel-pairs.js", "features/display-presets.js",
-    "features/boot-extras.js", "features/export-srt.js", "features/video-clock.js", "features/tab-state.js", "scripts/*.mjs"
+    "features/boot-extras.js", "features/backup.js", "features/known-words.js", "features/video-preview.js", "features/word-examples.js", "features/review-reminder.js", "features/scene-media.js", "features/scene-capture.js", "features/zip-writer.js", "features/export-srt.js", "features/video-clock.js", "features/tab-state.js", "scripts/*.mjs"
   ]
 }

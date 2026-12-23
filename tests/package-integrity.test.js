@@ -40,9 +40,10 @@ test('the hub, local player and welcome pages ship no inline scripts (the extens
   assert.equal(manifest.content_security_policy.extension_pages, "script-src 'self'; object-src 'self'");
 });
 
-test('permissions stay minimal: storage + unlimitedStorage, one optional host permission, no host permissions', () => {
+test('permissions stay minimal: storage + unlimitedStorage, the reminder\'s two optional permissions, one optional host permission, no host permissions', () => {
   assert.deepEqual(manifest.permissions.sort(), ['storage', 'unlimitedStorage']);
   assert.deepEqual(manifest.optional_host_permissions, ['https://*.wiktionary.org/*']);
+  assert.deepEqual(manifest.optional_permissions, ['alarms', 'notifications'], 'the reminder: asked for only when it is turned on');
   assert.equal(manifest.host_permissions, undefined);
   for (const c of manifest.content_scripts) assert.deepEqual(c.matches, ['https://www.youtube.com/*']);
 });
@@ -92,6 +93,9 @@ test('the build produces working Chrome and Firefox packages', async () => {
   assert.equal(firefox.background.service_worker, undefined);
   assert.deepEqual(firefox.background.scripts.slice(-1), ['service-worker.js']);
   assert.equal(firefox.minimum_chrome_version, undefined);
+  assert.deepEqual(firefox.optional_permissions, ['notifications'], 'Firefox rejects alarms as an optional permission');
+  assert.deepEqual(firefox.permissions.sort(), ['alarms', 'storage', 'unlimitedStorage']);
+  assert.deepEqual(chrome.permissions.sort(), ['storage', 'unlimitedStorage']);
   assert.equal(firefox.browser_specific_settings.gecko.strict_min_version, '140.0');
   assert.deepEqual(firefox.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'] });
   assert.doesNotMatch(fs.readFileSync(path.join(out, 'firefox', 'service-worker.js'), 'utf8'), /importScripts\(/, 'importScripts does not exist in a Firefox event page');

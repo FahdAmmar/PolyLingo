@@ -13,6 +13,7 @@ function area(name, bus) {
   return {
     data,
     async get(keys) { return JSON.parse(JSON.stringify(read(keys))); },
+    async getKeys() { return Object.keys(data); },
     async set(items) {
       const changes = {};
       for (const [k, v] of Object.entries(items)) {
@@ -31,14 +32,14 @@ function area(name, bus) {
 
 function createFakeChrome({ granted = false, grantOnRequest = true } = {}) {
   const bus = [];
-  const state = { granted, requested: [], removed: [], tabs: [] };
+  const state = { granted, requested: [], removed: [], tabs: [], alarms: {}, badge: '', notifications: [] };
   const chrome = {
     storage: {
       local: area('local', bus), sync: area('sync', bus), session: area('session', bus),
       onChanged: { addListener: (fn) => bus.push(fn), removeListener: (fn) => bus.splice(bus.indexOf(fn), 1) },
     },
     runtime: {
-      id: 'test-extension', getURL: (p) => `chrome-extension://test-extension/${p}`, lastError: undefined,
+      id: 'test-extension', getManifest: () => ({ version: '0.0.0-test', optional_permissions: ['alarms', 'notifications'] }), getURL: (p) => `chrome-extension://test-extension/${p}`, lastError: undefined,
       sendMessage: (_m, cb) => cb?.(undefined), onMessage: { addListener() {}, removeListener() {} },
     },
     permissions: {
@@ -47,6 +48,14 @@ function createFakeChrome({ granted = false, grantOnRequest = true } = {}) {
       async remove(p) { state.removed.push(p); state.granted = false; return true; },
     },
     tabs: { create: async (o) => { state.tabs.push(o); } },
+    alarms: {
+      create(name, info) { state.alarms[name] = info; },
+      async get(name) { return state.alarms[name]; },
+      async clear(name) { const had = name in state.alarms; delete state.alarms[name]; return had; },
+    },
+    action: { async setBadgeText({ text }) { state.badge = text; }, async setBadgeBackgroundColor() {} },
+    notifications: { async create(id, options) { state.notifications.push({ id, ...options }); return id; } },
+    i18n: { getUILanguage: () => 'en' },
   };
   return { chrome, state };
 }

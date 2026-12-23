@@ -2,6 +2,56 @@
 
 Dates are the build dates. Feature tags such as “PolyLingo 0.6” inside the code comments are the milestone in which a feature first appeared; the version below is the one that ships.
 
+## [0.4.0] — 2026-12-21
+
+### Added
+- **Earlier examples of a word** (word card → *Examples*). Up to four sentences where the word appeared before, with a link that opens that video at that second: from the sentences of the items you saved (kept for good) and from the subtitles cached for the last videos you watched (at most 8 videos, 30 days). The word is matched as a word, not as part of a longer one; the line on screen is skipped; different videos come first. `features/word-examples.js`.
+- **Review reminder** (hub → Settings → *Reminder*, off by default). A badge with the number of cards due on the toolbar icon, and one notification a day after the hour you choose, if at least the number of cards you choose are due. It asks the browser for two *optional* permissions, `alarms` and `notifications`, only when you turn it on, and gives them back when you turn it off. One alarm an hour; no listener on `storage.onChanged`. A click on the notification opens the review page. `features/review-reminder.js`, `service-worker.js`.
+- **Anki cards with the picture and the sound of the scene** (hub → Settings → *Save a picture and sound with new items*, off by default; hub → Library → *Anki with pictures and sounds*). With the setting on, saving a word or sentence also saves a JPEG of the frame and a short clip of the scene's sound (the scene is played once and recorded, then playback is put back). The Library builds a ZIP: `basic.txt`, `cloze.txt` when there are cloze notes, a `media` folder and a README with the import steps; the picture and the sound are on the back of the card. Pictures and sounds live under `polylingo.media.<id>`, are not part of the backup file, are removed with their item, and can all be deleted from Settings. `features/scene-media.js`, `features/scene-capture.js`, `features/zip-writer.js`.
+
+### Changed
+- `toAnkiTsv` accepts `media` (file names per item) for the back of the card.
+- The fake `chrome` of the page tests gained `alarms`, `action`, `notifications` and `i18n`; the worker test harness gained `runtime.onStartup`.
+
+### Notes
+- **Not verified in a real browser.** The picture and sound capture needs a real video, `captureStream` and `MediaRecorder`; it is tested with fakes only (`tests/scene-capture.test.js`, `tests/content-boot.test.js`). Protected videos may give a blank picture or no sound; the item is saved either way. Anki plays WebM/Opus on desktop; check it on your phone.
+- Media are stored as base64 data URLs, about 100 KB per item. The Library button counts the media of saved items from the key names only.
+- **Firefox:** `web-ext lint` showed that Firefox does not accept `alarms` as an optional permission, so the Firefox build lists it as a plain one (it asks nothing for it) and only `notifications` stays optional; the settings page requests only what the manifest lists as optional. The worker's helper scripts are in its single `importScripts` call, because the Firefox build turns that one call into the manifest's script list. Both are checked by `tests/package-integrity.test.js`. Firefox itself was not run here.
+- The cached subtitles hold at most 8 videos, so examples from the cache are recent ones; examples from saved items go back as far as you have saved.
+
+## [0.3.0] — 2026-12-20
+
+### Added
+- **FSRS scheduling** replaces the simplified SM-2 of 0.1. Each card now has a memory (`stability` in days, `difficulty` 1 to 10) and the interval comes from the *target recall* (90 % by default; 80, 85, 90 or 95 % in hub → Settings → Review). The 21 default weights and the formulas are those of the open-spaced-repetition reference; `tests/srs.test.js` compares the results with values produced by ts-fsrs 5.4.2 (a grid of 225 review states in three retentions, the first answer on a new card, and four complete paths through learning, review, a lapse and relearning). Cards saved by 0.1 carry on without starting over: on their next review the interval becomes the stability and the ease factor maps to a difficulty. Details: [docs/0.3-learning.md](docs/0.3-learning.md).
+- **Known words** (hub → Settings → *Mark words by what I know*, off by default). In the subtitles, new words get a dotted underline and words on the review list a tint; words with a mature card (21+ days) or marked by hand stay plain. The word card has a new button, **I know this word**. The marks follow changes at once, in the subtitles and in Focus reading, and the manual marks are part of the backup. `features/known-words.js`.
+- **Word preview** (player menu → *Preview*): how many of the words in the video are new to you, a bar of known / on your list / new, and the most frequent new words, each with **+** (save with its sentence and translation) and **✓** (I know it), and **Save all**. The list is analysed again after every action. `features/video-preview.js` (pure) and `features/preview-control.js` (menu section).
+
+### Changed
+- The review screen and the grade buttons pass the target recall to the scheduler; the preferences gain `retention`.
+- `README`, `docs/backup.md` and the backup file now include the manual known-word marks.
+
+### Notes
+- The learning steps (1 and 10 minutes, 10 minutes after a lapse) are unchanged. Deliberate differences from the reference scheduler: *Hard* repeats the step instead of averaging two steps, and an interval never passes one year.
+- A word counts as *new* when it is not saved and not marked, which is not the same as *unknown*; the preview says so, and leaves out words shorter than 4 letters in scripts with spaces, so the list is not filled with articles.
+- The tests that start the content scripts in jsdom now cover the marks, the card button, the Focus panel and the preview; the popup-direction test waits for the effect that sets it (it failed once under load).
+
+## [0.2.0] — 2026-12-19
+
+### Added
+- **Backup & restore** (hub → *Backup*). One JSON file holds the saved words and sentences, the review schedule, the progress days and the language pair of each channel; settings and layout can be added on request. Restoring never deletes: missing items are added, the more recent review wins, the larger progress count wins, a word that is already saved is kept as it is. Settings are replaced only when the learner ticks the box. Details: [docs/backup.md](docs/backup.md).
+- `features/backup.js` (checked by `tsc`): `createBackup(lib)` with `snapshot`, `build`, `parse`, `plan`. No DOM and no storage access; every part of a file goes through the sanitizer the extension uses when it reads its own storage, so a damaged or edited file cannot put an invalid value into storage.
+- `readStored(area, {prefixes, exact})` in `features/vocab-tools.js`.
+- Tests: `tests/backup.test.js` (9) and one hub page test that saves a file and restores it into an empty profile. The fake `chrome` of the page tests gained `storage.getKeys` and `runtime.getManifest`.
+
+### Changed
+- **Review, Progress and Library no longer read the whole of `storage.local`.** They asked for everything, which included the subtitle cache (up to 3 MB). They now read only the saved words, the schedule and the hub preferences, through `storage.getKeys` (Chrome 130+); browsers without it fall back to the full read as before.
+- The hub has a sixth tab. The tab test and the message dictionaries (English and Arabic) were extended.
+- The comment in `track-cache.js` no longer claims a 10 MB quota: the manifest asks for `unlimitedStorage`, and the 3 MB budget is a deliberate choice.
+
+### Notes
+- **Lazy loading of the content scripts was measured and not done.** A cold compile of the 245 KB bundle takes about 7 ms in V8 (Node, median of 30 runs), and the overlay (shadow DOM, panel, dock, menu) is only built on a watch page with the extension enabled. Loading code on demand would need `web_accessible_resources` for `youtube.com` (a page script could then detect the extension) or a new `scripting` permission, and the package test fixes the permissions at two. The saving does not justify either.
+- `content.js` and the popup/settings bundles still have no sources in this repository (see 0.1.1 notes). New code goes into readable, tested modules under `features/` and `hub/`.
+
 ## [0.1.3] — 2026-12-09
 
 ### Fixed
