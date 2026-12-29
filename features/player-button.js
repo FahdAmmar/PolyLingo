@@ -57,7 +57,7 @@
   const CSS = `
 .pl-ytp-btn { color: #fff; opacity: .9; }
 .pl-ytp-btn:hover, .pl-ytp-btn[aria-expanded="true"] { opacity: 1; }
-.pl-ytp-btn[aria-expanded="true"] { color: #2dd4bf; }
+.pl-ytp-btn[aria-expanded="true"] { color: var(--pl-accent,#2dd4bf); }
 .pl-ytp-btn svg { display: block; width: 100%; height: 100%; }
 `;
 

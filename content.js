@@ -303,7 +303,7 @@
       visibility: sanitizeVisibility(n.visibility, t.visibility),
       exportLayout: _(
         n.exportLayout,
-        [`stacked`, `sequential`, `columns`, `practice`],
+        [`stacked`, `sequential`, `columns`, `practice`, `topics`],
         t.exportLayout,
       ),
       position: {
@@ -870,7 +870,7 @@
 .card {
   display: none; position: absolute; left: 50%; transform: translateX(-50%); z-index: 12;
   box-sizing: border-box; width: min(440px, 92%); padding: 12px 14px; border-radius: 14px;
-  background: rgba(17, 20, 28, 0.96); color: #e8ecf4; pointer-events: auto; user-select: text;
+  background: var(--pl-panel,rgba(17, 20, 28, 0.96)); color: #e8ecf4; pointer-events: auto; user-select: text;
   font: 14px/1.5 system-ui, "Segoe UI", Tahoma, sans-serif;
   box-shadow: 0 10px 30px rgba(0,0,0,.5); border: 1px solid rgba(255,255,255,.12);
 }
@@ -879,7 +879,7 @@
 .card[data-place="bottom"] { bottom: max(16%, 64px); }
 :host-context(.ad-showing) .card { display: none; }
 .card .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.card .word { margin: 0; font-size: 22px; font-weight: 700; color: #55d6be; overflow-wrap: anywhere; }
+.card .word { margin: 0; font-size: 22px; font-weight: 700; color: var(--pl-soft,#55d6be); overflow-wrap: anywhere; }
 .card .label { margin: 10px 0 2px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: #8d97ad; }
 .card .text { margin: 0; overflow-wrap: anywhere; }
 .card .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
@@ -888,16 +888,16 @@
   color: #e8ecf4; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16);
 }
 .card button:hover { background: rgba(255,255,255,.16); }
-.card button:focus-visible { outline: 2px solid #55d6be; outline-offset: 2px; }
-.card button[data-on] { color: #04211c; background: #2dd4bf; border-color: #2dd4bf; }
+.card button:focus-visible { outline: 2px solid var(--pl-soft,#55d6be); outline-offset: 2px; }
+.card button[data-on] { color: var(--pl-ink,#04211c); background: var(--pl-accent,#2dd4bf); border-color: var(--pl-accent,#2dd4bf); }
 .card .x { padding: 2px 9px; font-size: 18px; line-height: 1.2; }
 .card .msg { min-height: 1.4em; margin: 8px 0 0; font-size: 12px; color: #8d97ad; }
 .card .ex p { margin: 4px 0; font-size: 13px; line-height: 1.45; color: #d6dcea; }
-.card .ex a { color: #55d6be; text-decoration: none; white-space: nowrap; }
+.card .ex a { color: var(--pl-soft,#55d6be); text-decoration: none; white-space: nowrap; }
 .card .ex a:hover { text-decoration: underline; }
 .card .ex .tr { display: block; font-size: 12px; color: #8d97ad; }
 .card .def p { margin: 3px 0; font-size: 13px; line-height: 1.45; color: #d6dcea; }
-.card .def .pos { display: inline-block; margin-inline-end: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; color: #55d6be; border: 1px solid rgba(85, 214, 190, .45); }
+.card .def .pos { display: inline-block; margin-inline-end: 4px; padding: 0 7px; border-radius: 999px; font-size: 11px; color: var(--pl-soft,#55d6be); border: 1px solid rgba(85, 214, 190, .45); }
 @media (forced-colors: active) { .card { border: 1px solid CanvasText; } .card button { border: 1px solid ButtonText; } .card button[data-on] { forced-color-adjust: none; } }
 `;
   function K(e, t, n) {
@@ -1147,7 +1147,7 @@
 }
 .line {
   display: none; box-sizing: border-box; max-width: 100%; margin: 0; padding: 0.12em 0.5em;
-  border-radius: 0.28em; white-space: pre-line; overflow-wrap: anywhere;
+  border-radius: var(--pl-r-line,0.28em); white-space: pre-line; overflow-wrap: anywhere;
   font-family: var(--ff); font-weight: var(--fw); line-height: var(--lh);
   font-size: calc(var(--fs) * var(--pl-scale, 1) * 1px);
   color: var(--c); background: var(--bg); text-align: var(--ta); letter-spacing: var(--ls);
@@ -1160,11 +1160,11 @@
 @media (prefers-reduced-motion: reduce) { .line { transition: none; transform: none; } }
 [data-lookup] .line { pointer-events: auto; }
 [data-lookup] .w { cursor: pointer; border-radius: 0.2em; }
-[data-lookup] .w:hover { background: rgba(45, 212, 191, 0.35); }
+[data-lookup] .w:hover { background: rgb(var(--pl-rgb,45 212 191) / 0.35); }
 .toast {
   display: none; position: absolute; top: 12%; left: 50%; transform: translateX(-50%);
   padding: 0.45em 1em; border-radius: 999px; pointer-events: none; z-index: 11;
-  font: 600 15px system-ui, "Segoe UI", Tahoma, sans-serif; color: #04211c; background: #2dd4bf;
+  font: 600 15px system-ui, "Segoe UI", Tahoma, sans-serif; color: var(--pl-ink,#04211c); background: var(--pl-accent,#2dd4bf);
 }
 .toast[data-show] { display: block; animation: toast 1400ms ease-out forwards; }
 @keyframes toast { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
@@ -1429,6 +1429,16 @@ ${PL.PREVIEW_CSS ?? ``}
                 })
             : void 0,
           onFocus: () => this.toggleFocus(),
+          onPopup: () => {
+            this.videoPopup ??= PL.createVideoPopup({
+              window,
+              getVideo: () => this.findVideo(),
+              getScenes: () => this.popupScenes ?? [],
+              getLanguage: () => this.uiLang,
+              notify: (message) => this.toast(message),
+            });
+            this.videoPopup.toggle();
+          },
           onReset: () => this.onResetLayout(),
           onAssign: (id, code) =>
             this.assignHandler?.(id, code) ?? { ok: !1, reason: `unavailable` },
@@ -1501,6 +1511,17 @@ ${PL.PREVIEW_CSS ?? ``}
         n.addEventListener(`fullscreenchange`, this.onFullscreenChange);
         n.addEventListener(`keydown`, this.onFocusShortcut, { capture: !0 });
         n.addEventListener(`keydown`, this.onFocusEscape, { capture: !0 });
+        PL.attachHoldCopy?.(r, {
+          enabled: () => PL.holdCopyOn(),
+          blocked: (line) => this.isRecallHidden(line),
+          onHold: () => this.dragger.endSession(),
+          onCopied: (kind, text, ok) => {
+            const ar = this.uiLang === `ar`;
+            if (!ok) return this.toast(ar ? `تعذّر النسخ` : `Could not copy`);
+            const label = kind === `word` ? (ar ? `نُسخت الكلمة` : `Word copied`) : ar ? `نُسخت الجملة` : `Sentence copied`;
+            this.toast(kind === `word` ? `${label}: ${text}` : label);
+          },
+        });
         e.ensureNativeStyle(n);
         e.ensureFocusStyle(n);
         t.appendChild(this.host);
@@ -1554,6 +1575,9 @@ ${PL.PREVIEW_CSS ?? ``}
         r.bottom =
           n.preset === `bottom` ? `max(${n.offsetPercent}%, 56px)` : `auto`;
         this.floatLayer.style.setProperty(`--pl-maxw`, `${n.maxWidthPercent}%`);
+        PL.themeOverlay?.(this.container, e.primary.textColor);
+        PL.ensureFont?.(e.primary.fontFamily, this.container.ownerDocument);
+        PL.ensureFont?.(e.secondary.fontFamily, this.container.ownerDocument);
         this.panel.applyTheme({
           primaryColor: e.primary.textColor,
           secondaryColor: e.secondary.textColor,
@@ -1680,6 +1704,8 @@ ${PL.PREVIEW_CSS ?? ``}
         this.previewControl?.update(this.uiLang, info);
       }
       setScenes(e) {
+        this.popupScenes = e?.scenes ?? [];
+        this.videoPopup?.refresh();
         this.panel.setTimeline(e);
         this.searchIndex = e ? new PL.TranscriptIndex(e.scenes) : null;
         this.runSearch(this.dock.query, { scroll: !1 });
@@ -2238,6 +2264,7 @@ ${PL.PREVIEW_CSS ?? ``}
         this.panel.destroy();
         this.playerButton.destroy();
         this.badge.destroy();
+        this.videoPopup?.close();
         this.menu.destroy();
         this.card?.close();
         this.resizeObserver?.disconnect();
@@ -3634,23 +3661,26 @@ ${PL.PREVIEW_CSS ?? ``}
         uiLanguage,
         languages,
         rows,
+        chapters: PL.readChapters(document, this.videoId),
       });
       // No rows is "nothing to export"; rows that the validator refused are over the size limits.
       if (!doc) return { ok: !1, reason: rows.length === 0 ? `empty` : `tooLong` };
+      // The renderer and the service worker re-validate the style; a failed read is reported by the export panel.
+      const { fonts, missing } = await PL.prepareExportStyle(doc, chrome, request.format === `html`);
       const say = (key) => overlay.toast(PL.exportText(uiLanguage, key));
       if (request.format === `html`) {
         try {
           PL.downloadTextFile(
             document,
             PL.buildExportFileName(doc, `html`),
-            PL.renderExportHtml(doc),
+            PL.renderExportHtml(doc, fonts),
             `text/html`,
           );
         } catch (error) {
           console.error(`[PolyLingo] HTML export failed`, error);
           return { ok: !1, reason: `failed` };
         }
-        say(`htmlSaved`);
+        say(missing ? `noFont` : `htmlSaved`);
         return { ok: !0 };
       }
       let response;

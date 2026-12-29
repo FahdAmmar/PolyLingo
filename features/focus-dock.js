@@ -204,7 +204,7 @@
 .dk button { font: inherit; color: inherit; }
 .dk-row { display: flex; align-items: center; gap: .4rem; min-width: 0; }
 .dk-search { height: 32px; padding: 0 .35rem 0 .65rem; border-radius: .75rem; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); }
-.dk-search:focus-within { border-color: rgba(45,212,191,.7); box-shadow: 0 0 0 2px rgba(45,212,191,.18); }
+.dk-search:focus-within { border-color: rgb(var(--pl-rgb,45 212 191) / .7); box-shadow: 0 0 0 2px rgb(var(--pl-rgb,45 212 191) / .18); }
 .dk-search > svg { flex: none; width: 16px; height: 16px; color: #8d97ad; }
 .dk-search > svg, .dk-mini svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .dk-input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
@@ -221,14 +221,14 @@
 }
 .dk-chip::before { content: "[ "; opacity: .55; } .dk-chip::after { content: " ]"; opacity: .55; }
 .dk-chip:hover { background: rgba(255,255,255,.1); }
-.dk-chip[aria-pressed="true"] { border-color: #2dd4bf; color: #5eead4; background: rgba(45,212,191,.12); }
+.dk-chip[aria-pressed="true"] { border-color: var(--pl-accent,#2dd4bf); color: var(--pl-soft,#5eead4); background: rgb(var(--pl-rgb,45 212 191) / .12); }
 .dk-tools { gap: .3rem; justify-content: flex-end; flex-wrap: wrap; }
 .dk-tool {
   position: relative; min-width: 34px; height: 30px; padding: 0 .4rem; display: inline-grid; place-items: center; cursor: pointer;
   border-radius: .65rem; border: 1px solid transparent; background: transparent; color: #cbd2e3; font-weight: 700;
 }
 .dk-tool:hover { background: rgba(255,255,255,.1); color: #fff; }
-.dk-tool[aria-pressed="true"], .dk-tool[aria-expanded="true"] { background: rgba(45,212,191,.18); color: #5eead4; border-color: rgba(45,212,191,.35); }
+.dk-tool[aria-pressed="true"], .dk-tool[aria-expanded="true"] { background: rgb(var(--pl-rgb,45 212 191) / .18); color: var(--pl-soft,#5eead4); border-color: rgb(var(--pl-rgb,45 212 191) / .35); }
 .dk-tool[hidden], .dk-chip[hidden] { display: none; }
 .dk-tool svg, .dk-play svg, .dk-step svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .dk svg [data-fill] { fill: currentColor; stroke: none; }
@@ -238,9 +238,9 @@
 .dk-seek {
   --dk-p: 0%; flex: 1; min-width: 0; height: 18px; margin: 0; cursor: pointer; appearance: none; background: transparent;
 }
-.dk-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, #2dd4bf var(--dk-p), rgba(255,255,255,.2) var(--dk-p)); }
-.dk-seek::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #2dd4bf; border: 2px solid #0b0c13; box-shadow: 0 0 0 1px rgba(45,212,191,.6); }
-.dk-seek:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 3px; border-radius: 4px; }
+.dk-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--pl-accent,#2dd4bf) var(--dk-p), rgba(255,255,255,.2) var(--dk-p)); }
+.dk-seek::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--pl-accent,#2dd4bf); border: 2px solid #0b0c13; box-shadow: 0 0 0 1px rgb(var(--pl-rgb,45 212 191) / .6); }
+.dk-seek:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 3px; border-radius: 4px; }
 .dk-transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; }
 .dk-count { font: 600 12px/1 ui-monospace, "IBM Plex Mono", Consolas, monospace; color: #9aa3b8; font-variant-numeric: tabular-nums; justify-self: start; }
 .dk-main { display: inline-flex; align-items: center; gap: .35rem; }
@@ -250,7 +250,7 @@
 .dk-play { width: 42px; height: 42px; }
 .dk-play svg { width: 26px; height: 26px; }
 .dk-play:hover { background: rgba(255,255,255,.1); }
-.dk-step:focus-visible, .dk-play:focus-visible, .dk-tool:focus-visible, .dk-chip:focus-visible, .dk-mini:focus-visible, .dk-speed:focus-visible, .dk-seg button:focus-visible, .dk-key:focus-visible, .dk-ghost:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.dk-step:focus-visible, .dk-play:focus-visible, .dk-tool:focus-visible, .dk-chip:focus-visible, .dk-mini:focus-visible, .dk-speed:focus-visible, .dk-seg button:focus-visible, .dk-key:focus-visible, .dk-ghost:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
 .dk-speed { justify-self: end; min-width: 3.4em; padding: .3rem .55rem; border-radius: .6rem; cursor: pointer; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.05); font: 700 12px/1 ui-monospace, "IBM Plex Mono", Consolas, monospace; }
 .dk-speed:hover { background: rgba(255,255,255,.12); }
 .dk-pop {
@@ -266,10 +266,10 @@
 .dk-field > span { min-width: 0; }
 .dk-seg { display: inline-flex; border: 1px solid rgba(255,255,255,.18); border-radius: .55rem; overflow: hidden; flex: none; }
 .dk-seg button { padding: .3rem .6rem; border: 0; background: transparent; cursor: pointer; font-size: 12px; }
-.dk-seg button[aria-pressed="true"] { background: rgba(45,212,191,.22); color: #5eead4; }
+.dk-seg button[aria-pressed="true"] { background: rgb(var(--pl-rgb,45 212 191) / .22); color: var(--pl-soft,#5eead4); }
 .dk-switch { flex: none; width: 38px; height: 22px; padding: 2px; border-radius: 99px; border: 0; cursor: pointer; background: rgba(255,255,255,.2); display: flex; }
 .dk-switch::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 120ms ease; }
-.dk-switch[aria-checked="true"] { background: #2dd4bf; }
+.dk-switch[aria-checked="true"] { background: var(--pl-accent,#2dd4bf); }
 .dk-switch[aria-checked="true"]::before { transform: translateX(16px); }
 .dk-key { flex: none; min-width: 3.2em; padding: .28rem .55rem; border-radius: .5rem; cursor: pointer; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); font: 700 12px/1 ui-monospace, "IBM Plex Mono", Consolas, monospace; }
 .dk-key[data-capturing] { border-color: #facc15; color: #facc15; }

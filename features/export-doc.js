@@ -35,6 +35,9 @@
   'use strict';
 
   const { formatClock } = nodeRequire ? nodeRequire('./scene-timeline.js') : globalThis.PolyLingoFeatures;
+  const { customExportStyle, exportStyleCss } = nodeRequire
+    ? nodeRequire('./export-style.js')
+    : globalThis.PolyLingoFeatures;
 
   const EXPORT_MODES = Object.freeze(['both', 'primary', 'secondary']);
   /** What the export panel can ask for. `html` and `pdf` are the study sheet; `srt` is a subtitle file
@@ -45,10 +48,10 @@
    * How a "both languages" document is arranged. `stacked` is the original design: every line with its
    * translation right below it. `sequential` writes the whole first language, then the whole second one;
    * `columns` puts them side by side; `practice` hides the translation until it is revealed (and prints
-   * writing lines in its place). A one-language document is always a single column, so the layout only
+   * writing lines in its place); `topics` writes each topic in full in the first language, then its translation. A one-language document is always a single column, so the layout only
    * counts when mode is 'both' (see sanitizeExportDoc).
    */
-  const EXPORT_LAYOUTS = Object.freeze(['stacked', 'sequential', 'columns', 'practice']);
+  const EXPORT_LAYOUTS = Object.freeze(['stacked', 'sequential', 'columns', 'practice', 'topics']);
   const DEFAULT_EXPORT_LAYOUT = 'stacked';
 
   /**
@@ -85,6 +88,7 @@
       theme: 'Switch theme',
       time: 'Time',
       reveal: 'Show translations',
+      topic: 'Topic',
     },
     ar: {
       untitled: 'فيديو بلا عنوان',
@@ -100,6 +104,7 @@
       theme: 'تبديل المظهر',
       time: 'الوقت',
       reveal: 'إظهار الترجمة',
+      topic: 'الموضوع',
     },
   };
 
@@ -108,7 +113,8 @@
    * @typedef {{version:1, title:string, videoId:string, mode:'both'|'primary'|'secondary',
    *            layout:'stacked'|'sequential'|'columns'|'practice',
    *            showTimes:boolean, uiLanguage:'en'|'ar', exportedAt:string,
-   *            languages:{primary:string, secondary:string}, rows:ExportRow[]}} ExportDoc
+   *            languages:{primary:string, secondary:string}, rows:ExportRow[], style?:object}} ExportDoc
+ *   `style` (font, size, colour per language; see export-style.js) is present only when something was changed.
    */
 
   // ---- text helpers ----------------------------------------------------------
@@ -253,6 +259,8 @@
         secondary: needSecondary ? languages.secondary : '',
       },
       rows,
+      ...(raw.layout === 'topics' && sanitizeChapters(raw.chapters)),
+      ...customExportStyle(raw.style),
     };
   }
 
@@ -273,6 +281,7 @@
       exportedAt: (input.now ?? new Date()).toISOString(),
       languages: input.languages,
       rows: input.rows,
+      chapters: input.chapters,
     });
   }
 
@@ -398,6 +407,12 @@ a.t:hover { color: var(--accent); text-decoration: underline; }
   padding-top: .3rem; direction: ltr; unicode-bidi: isolate; text-align: end;
   font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted);
 }
+
+/* ---- layout: topics — each topic in full, then its translation ---- */
+.topic { margin-top: 2rem; }
+.topic-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; font-size: 1.25rem; border-bottom: 1px solid var(--muted); padding-bottom: .35rem; break-after: avoid; }
+.topic .part-title { margin-top: 1rem; break-after: avoid; }
+.topic p { margin: 0; line-height: 1.9; }
 
 /* ---- layout: columns — the two languages side by side ---- */
 .sheet[data-layout="columns"] { max-width: 72rem; }
@@ -535,6 +550,75 @@ html[dir="rtl"] .cols td.cell:has(+ td.cell) { border-left: 1px solid var(--line
     return `<div class="parts">\n${part('primary', 'primary', 'c1')}\n${part('secondary', 'secondary', 'c2')}\n</div>`;
   }
 
+  // ---- topics ----------------------------------------------------------------
+
+  const SENTENCE_END = /[.!?…。！？؟]["'”’»)]*$/;
+
+  /** `{ chapters }` to spread into a document, else null. At least two are needed to divide anything. */
+  function sanitizeChapters(raw) {
+    const byStart = new Map();
+    for (const item of Array.isArray(raw) ? raw.slice(0, 200) : []) {
+      const title = clip(normalizeText(item?.title), EXPORT_LIMITS.maxTitleLength);
+      if (title && Number.isFinite(item.start) && item.start >= 0) byStart.set(item.start, { start: item.start, title });
+    }
+    return byStart.size > 1 ? { chapters: [...byStart.values()].sort((a, b) => a.start - b.start) } : null;
+  }
+
+  /** The video's own chapters, from YouTube's chapter list. Entries left over from another video are ignored. */
+  function readChapters(page, videoId) {
+    return Array.from(page.querySelectorAll('ytd-macro-markers-list-item-renderer'), (item) => {
+      const href = item.querySelector('a#endpoint')?.getAttribute('href') ?? '';
+      const query = new URLSearchParams(href.split('?')[1] ?? '');
+      if (query.get('v') !== videoId) return null;
+      return { start: parseInt(query.get('t') ?? '0', 10), title: item.querySelector('h4')?.textContent ?? '' };
+    }).filter(Boolean);
+  }
+
+  /**
+   * Complete topics: the video's chapters when it has them. Otherwise a topic ends at a pause of 10 s, at the
+   * first sentence end after a minute, or after 150 s for subtitles without punctuation.
+   */
+  function splitTopics(rows, chapters) {
+    const topics = [];
+    let chapter = -1;
+    for (const row of rows) {
+      const current = topics.at(-1);
+      let title = '';
+      let isNew = !current;
+      if (chapters) {
+        while (chapter + 1 < chapters.length && chapters[chapter + 1].start <= row.start) {
+          chapter += 1;
+          isNew = true;
+        }
+        title = chapters[chapter]?.title ?? '';
+      } else if (current) {
+        const last = current.rows.at(-1);
+        const age = row.start - current.rows[0].start;
+        isNew = row.start - last.start >= 10 || age >= 150 || (age >= 60 && SENTENCE_END.test(last.primary));
+      }
+      if (isNew) topics.push({ title, rows: [row] });
+      else current.rows.push(row);
+    }
+    return topics;
+  }
+
+  function renderTopics(doc, ctx) {
+    const { messages, ui } = ctx;
+    const block = (role, key, className, rows) => {
+      const code = doc.languages[key];
+      const text = rows.filter((row) => row[key]).map((row) => `<span>${escapeHtml(row[key])}</span>`).join(' ');
+      if (!text) return '';
+      return `<h3 class="part-title">${languageHeading(role, code, ui)}</h3>\n<p class="c ${className}" lang="${escapeHtml(code)}" dir="${isRtlLanguage(code) ? 'rtl' : 'ltr'}">${text}</p>`;
+    };
+    return splitTopics(doc.rows, doc.chapters)
+      .map((topic, index) => {
+        const time = doc.showTimes ? timeCell(topic.rows[0].start, doc.videoId, messages) : '';
+        const title = topic.title || `${messages.topic} ${index + 1}`;
+        return `<section class="topic">\n<h2 class="topic-title"><bdi>${escapeHtml(title)}</bdi>${time}</h2>\n${block('primary', 'primary', 'c1', topic.rows)}\n${block('secondary', 'secondary', 'c2', topic.rows)}\n</section>`;
+      })
+      .join('\n');
+  }
+
   /** Two parallel columns in one table: the classic bilingual study sheet. */
   function renderColumns(doc, ctx) {
     const { messages, ui } = ctx;
@@ -559,13 +643,15 @@ html[dir="rtl"] .cols td.cell:has(+ td.cell) { border-left: 1px solid var(--line
 
   /**
    * @param {unknown} input an ExportDoc (it is re-validated here)
+   * @param {Record<string, any[]>} [fonts] font files to embed (the preview page links them instead)
    * @returns {string} a complete, self-contained HTML document with no scripts
    */
-  function renderExportHtml(input) {
+  function renderExportHtml(input, fonts) {
     const doc = sanitizeExportDoc(input);
     if (!doc) throw new TypeError('invalid export document');
     const ui = doc.uiLanguage;
     const messages = MESSAGES[ui];
+    const custom = doc.style ? exportStyleCss(doc.style, fonts) : '';
     const title = doc.title || messages.untitled;
     const withPrimary = doc.mode !== 'secondary';
     const withSecondary = doc.mode !== 'primary';
@@ -583,7 +669,7 @@ html[dir="rtl"] .cols td.cell:has(+ td.cell) { border-left: 1px solid var(--line
 
     const ctx = { messages, ui, withPrimary, withSecondary };
     const body =
-      doc.layout === 'sequential' ? renderSequential(doc, ctx) : doc.layout === 'columns' ? renderColumns(doc, ctx) : renderPairs(doc, ctx);
+      doc.layout === 'topics' ? renderTopics(doc, ctx) : doc.layout === 'sequential' ? renderSequential(doc, ctx) : doc.layout === 'columns' ? renderColumns(doc, ctx) : renderPairs(doc, ctx);
     const practice = doc.layout === 'practice';
     const themeToggle = `<label class="pl-theme" for="pl-light"><span class="to-light">${escapeHtml(messages.themeLight)}</span><span class="to-dark">${escapeHtml(messages.themeDark)}</span></label>`;
     const tools = practice
@@ -595,10 +681,10 @@ html[dir="rtl"] .cols td.cell:has(+ td.cell) { border-left: 1px solid var(--line
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; ${custom.includes('@font-face') ? 'font-src data:; ' : ''}base-uri 'none'; form-action 'none'">
 <meta name="generator" content="PolyLingo">
 <title>${escapeHtml(title)} — ${escapeHtml(messages.titleSuffix)}</title>
-<style>${CSS}</style>
+<style>${CSS}${custom}</style>
 </head>
 <body>
 <input type="checkbox" id="pl-light" class="pl-toggle" aria-label="${escapeHtml(messages.theme)}">
@@ -641,6 +727,8 @@ ${body}
     languageName,
     cleanVideoTitle,
     buildExportRows,
+    readChapters,
+    splitTopics,
     sanitizeExportDoc,
     createExportDoc,
     buildExportFileName,

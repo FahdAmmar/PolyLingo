@@ -426,7 +426,7 @@ const sparseDoc = (overrides = {}) => sampleDoc({
 const count = (text, part) => text.split(part).length - 1;
 
 test('layouts: four are offered and the original design is the default', () => {
-  assert.deepEqual([...EXPORT_LAYOUTS], ['stacked', 'sequential', 'columns', 'practice']);
+  assert.deepEqual([...EXPORT_LAYOUTS], ['stacked', 'sequential', 'columns', 'practice', 'topics']);
   assert.equal(DEFAULT_EXPORT_LAYOUT, 'stacked');
 });
 
@@ -525,4 +525,18 @@ test('every layout: Arabic interface keeps the page right-to-left and the number
     assert.match(html, /<html lang="ar" dir="rtl">/, layout);
     assert.match(html, /data-layout="/, layout);
   }
+});
+
+test('topics: each topic is written in full, then its translation', () => {
+  const rows = [
+    { start: 0, primary: 'One.', secondary: 'واحد.' },
+    { start: 3, primary: 'Two.', secondary: 'اثنان.' },
+    { start: 40, primary: 'Three.', secondary: 'ثلاثة.' },
+  ];
+  const html = renderExportHtml(sampleDoc({ layout: 'topics', rows }));
+  const order = ['One. Two.', 'واحد. اثنان.', 'Three.', 'ثلاثة.'].map((text) => html.replace(/<\/?span>/g, '').indexOf(`>${text}<`));
+  assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), String(order));
+  const chapters = [{ start: 0, title: 'Intro <b>' }, { start: 3, title: 'Next' }];
+  const titled = renderExportHtml(sampleDoc({ layout: 'topics', rows, chapters }));
+  assert.ok(titled.includes('<bdi>Intro &lt;b&gt;</bdi>') && titled.includes('<span>Two.</span> <span>Three.</span>'));
 });

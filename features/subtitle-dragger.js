@@ -58,7 +58,7 @@
 .slot > .line { cursor: grab; }
 .slot[data-locked] > .line { cursor: inherit; }
 .slot[data-locked] > .grip { display: none; }
-.slot[data-dragging] > .line { cursor: grabbing; outline: 2px dashed rgba(45,212,191,.95); outline-offset: 3px; }
+.slot[data-dragging] > .line { cursor: grabbing; outline: 2px dashed rgb(var(--pl-rgb,45 212 191) / .95); outline-offset: 3px; }
 .float { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
 :host([data-focus]) .float { inset: 0 0 0 var(--pl-split, 42%); }
 .grip {
@@ -68,8 +68,8 @@
   background-position: 3px 5px, 0 0; background-repeat: space, no-repeat;
   opacity: .55; transition: opacity 120ms ease, border-color 120ms ease;
 }
-.slot:hover > .grip, .grip:focus-visible, .slot[data-dragging] > .grip { opacity: 1; border-color: rgba(45,212,191,.8); }
-.grip:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.slot:hover > .grip, .grip:focus-visible, .slot[data-dragging] > .grip { opacity: 1; border-color: rgb(var(--pl-rgb,45 212 191) / .8); }
+.grip:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
 .slot[data-dragging] > .grip { cursor: grabbing; }
 :host-context(.html5-video-player.ytp-autohide) .slot:not([data-dragging]) > .grip { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .grip { transition: none; } }

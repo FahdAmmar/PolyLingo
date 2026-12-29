@@ -4,7 +4,7 @@
 
 **Dual subtitles for learning languages on YouTube — private, no account.**
 
-![Version](https://img.shields.io/badge/version-0.4.0-2dd4bf?style=flat-square)
+![Version](https://img.shields.io/badge/version-0.5.0-2dd4bf?style=flat-square)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)
 ![No account](https://img.shields.io/badge/account-not%20needed-success?style=flat-square)
 ![No tracking](https://img.shields.io/badge/tracking-none-success?style=flat-square)
@@ -42,7 +42,12 @@
 |:---:|:---:|
 | <img src="docs/images/popup-language-toggle.png" width="260" alt="The PolyLingo popup with primary and secondary language menus"> | <img src="docs/images/export-panel-en.png" width="360" alt="The export panel with HTML, PDF and SRT buttons"> |
 
-> The first two screenshots were taken on real YouTube. The other two were taken in Chromium with a test page standing in for YouTube.
+<p align="center">
+  <img src="docs/images/export-text-style.png" width="760" alt="The Export settings: four layouts, a live preview, and font, size and colour controls for each language">
+  <br><em>Settings → Export: choose the layout, then the font, size and colour of each language, with a live preview. The screenshot predates the fifth layout, <b>By topic</b>.</em>
+</p>
+
+> The first two screenshots were taken on real YouTube. The export panel was taken in Chromium with a test page standing in for YouTube, and the export settings with stand-in extension APIs.
 
 ---
 
@@ -57,7 +62,8 @@ Learning from videos is great, but it is hard to keep up: you see only one langu
 - 🔁 **Sentence by sentence**: go to the previous or next sentence, repeat the current one, or loop a part of the video.
 - 🔎 **Click any word** to hear it, see its meaning, and save the word or the whole sentence.
 - 🧠 **Practice & review**: saved words come back at the right time (spaced repetition) as fill-in-the-blank or dictation exercises. Export them to Anki or CSV.
-- 📤 **Export** the subtitles as HTML, PDF, or SRT.
+- 📤 **Export** the subtitles as HTML, PDF, or SRT. HTML and PDF offer five layouts, including **By topic**, and each language can have its own font, size and colour.
+- 🪟 **Popup video** (Chrome and Edge): the video and both subtitle lines in a small window that stays on top.
 - 🎯 **FSRS review scheduling** with a target recall you choose, and a **known-words** view: new words underlined in the subtitles, words you know left plain.
 - 📚 **Examples** of a word from your saved items and recent videos, with a link to the second.
 - ⏰ **Review reminder** (optional): the number of due cards on the toolbar icon and one notification a day.
@@ -67,6 +73,49 @@ Learning from videos is great, but it is hard to keep up: you see only one langu
 - 🎞️ **Local video player**: use your own video with your own `.srt` or `.vtt` subtitle files.
 
 **Your privacy comes first.** There is no account and no tracking. The subtitles come from YouTube's own caption tracks (uploaded or auto-translated by YouTube), so your texts are not sent to any other service. Your words and progress stay in your browser. The only permissions are `storage` and `unlimitedStorage`; the optional Wiktionary dictionary asks for one extra permission only if you turn it on.
+
+---
+
+## 🗂️ Export layouts
+
+Choose one in **Settings → Export**. Layouts apply to HTML and PDF with both languages.
+
+| Layout | What you get |
+|---|---|
+| **Stacked** (default) | Each line with its translation right below |
+| **Sequential** | The whole original, then the whole translation |
+| **Columns** | The two languages side by side |
+| **Practice** | The translation stays hidden until you reveal it |
+| **By topic** | Each topic in full in the original language, then its translation |
+
+**By topic** uses the video’s chapters when YouTube lists them. Otherwise a new topic starts after a gap of 10 seconds or more between line starts, at the first sentence end after a minute, or after 150 seconds.
+
+## 🪟 Popup video with subtitles
+
+Open the **PolyLingo** menu in the player bar and choose **Popup video with subtitles**.
+
+- The window stays on top of other windows and has the video’s own playback controls.
+- **Original** and **Translation** show or hide each line.
+- Closing the window puts the video back in the page.
+- It needs Document Picture-in-Picture (Chrome or Edge). Firefox does not support it.
+- While the video is in the popup, PolyLingo shortcuts on the page do not control it.
+- Not yet tried on real YouTube.
+
+## 🎨 Export text style
+
+Open **Settings → Export**. Below the layout cards, each of the two languages has its own controls and a live preview.
+
+| Setting | Choices |
+|---|---|
+| **Font** | Original design · included with PolyLingo: Cairo, Tajawal, Noto Naskh, Lexend, Nunito, Atkinson, Merriweather · from the reader’s device: system sans-serif, Georgia, Times New Roman, Arial, Tahoma |
+| **Size** | 12–32 px |
+| **Colour** | Original, seven ready colours, or any custom colour |
+
+- It applies to **HTML** and **PDF**. **SRT** files stay plain.
+- Arabic letters are available in Cairo, Tajawal and Noto Naskh among the included fonts. The page warns you when a font has no letters for a language.
+- The exported file has a dark and a light theme (paper uses the light one). A colour that would be hard to read on a theme is shaded, keeping its hue. Use **Dark screen / Light and paper** to preview both.
+- Included fonts are saved inside the HTML file, so it looks the same on any computer. This makes the file larger (about 350 KB with two fonts).
+- **Restore original style** resets one language. These choices are stored separately: **Reset all settings** and backup files do not include them.
 
 ---
 
@@ -106,6 +155,9 @@ PolyLingo is not in the browser stores yet, so you load it from the project fold
 | Read the full transcript | Press `Ctrl+Shift+F` (or `Alt+Shift+F`), or open the **PolyLingo** button in the player bar and choose **Focus reading**. Leave with `Esc` or the ✕ button. The dock has a full-screen button |
 | Repeat a part of the video | PolyLingo menu in the player bar → **Repeat a range** |
 | Download the subtitles | PolyLingo menu → **Export subtitles** → **Download HTML**, **Save as PDF**, or **Download SRT** |
+| Export topic by topic | Settings → **Export** → **By topic**, then download HTML or save as PDF |
+| Watch in a popup with subtitles | PolyLingo menu → **Popup video with subtitles** |
+| Change the font, size or colour of an export | Settings → **Export** → *Text style for each language* |
 | Practice saved words | PolyLingo icon → **Practice & review** |
 | Earlier examples of a word | Click a word → **Examples** |
 | Remind me to review | Settings → **Reminder** |
@@ -127,11 +179,11 @@ npm run build        # creates dist/chrome, dist/firefox and the two ZIP package
 npm run check        # tests, type check, build verification and Firefox lint
 ```
 
+The popup and settings interface in `assets/` is prebuilt, and its source is not in this folder. The export style panel is mounted by one line in `assets/options-*.js` (`mountExportStyle`): add the same line to the interface source before rebuilding it. The **By topic** layout was also added directly to `assets/options-*.js` and `assets/ui-*.js`, so add it to that source too. The content bundle is currently about 306,400 bytes, **over** its 300,000 byte test limit (`tests/package-integrity.test.js`).
+
 More details: [CHANGELOG.md](CHANGELOG.md) · [Focus reading and exact timing](docs/focus-and-timing.md) · [Export](docs/export.md) · [Player menu](docs/player-menu.md) · [Per-tab on/off](docs/tab-scope.md)
 
 </details>
-
----
 
 ---
 

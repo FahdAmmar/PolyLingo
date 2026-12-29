@@ -27,7 +27,7 @@ const FIREFOX_ANDROID_MIN = '142.0';
 /** Files and folders that make up the extension. Everything else in the repository is development only. */
 export const SHIP = [
   'manifest.json', 'service-worker.js', 'main-world.js', 'content.js', 'icons', 'assets', 'popup', 'options', 'export',
-  'features', 'pages', 'hub', 'onboarding', 'player',
+  'features', 'pages', 'hub', 'onboarding', 'player', 'fonts',
 ];
 const BUNDLE = 'content.bundle.js';
 
@@ -40,7 +40,7 @@ export function transformManifest(manifest, target) {
   if (target === 'firefox') {
     delete out.minimum_chrome_version;
     const worker = out.background.service_worker;
-    out.background = { scripts: ['features/scene-timeline.js', 'features/export-doc.js', 'features/lookup-service.js', 'features/stats.js', 'features/srs.js', 'features/vocab-tools.js', 'features/review-reminder.js', worker] };
+    out.background = { scripts: ['features/scene-timeline.js', 'features/export-style.js', 'features/export-doc.js', 'features/lookup-service.js', 'features/stats.js', 'features/srs.js', 'features/vocab-tools.js', 'features/review-reminder.js', worker] };
     // Firefox does not accept `alarms` as an optional permission (and asks nothing for it): it becomes a plain one.
     out.optional_permissions = (out.optional_permissions ?? []).filter((p) => p !== 'alarms');
     out.permissions = [...(out.permissions ?? []), 'alarms'];

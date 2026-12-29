@@ -101,9 +101,9 @@ function loadWorker({ session = {}, failSet = null, permission = false, fetchImp
   return state;
 }
 
-test('the worker registers its three message listeners (export, dictionary, tab state) and still forwards browser commands', async () => {
+test('the worker registers its four message listeners (export, dictionary, tab state, fonts) and still forwards browser commands', async () => {
   const worker = loadWorker();
-  assert.equal(worker.listeners.message.length, 3);
+  assert.equal(worker.listeners.message.length, 4);
   assert.equal(worker.listeners.command.length, 1);
   worker.listeners.command[0]('next-scene', { id: 9 });
   await Promise.resolve();
@@ -131,6 +131,13 @@ test('a valid request is stored as a normalised document and opens the preview n
   assert.deepEqual(worker.created, [
     { url: `chrome-extension://${EXTENSION_ID}/export/export.html#${UUID}`, openerTabId: 7, index: 4 },
   ]);
+});
+
+test('the chosen export style is kept for the preview, and sanitised', async () => {
+  const worker = loadWorker();
+  const doc = { ...validDoc(), style: { primary: { font: 'cairo', size: 900, color: 'url(x)' } } };
+  assert.deepEqual(await worker.send({ type: 'polylingo/export-pdf', doc }, youtubeSender()), { ok: true });
+  assert.deepEqual(plain(worker.store.get(PREFIX + UUID).doc.style.primary), { font: 'cairo', size: 32, color: '' });
 });
 
 test('senders that are not our content script on youtube.com are refused, nothing is stored or opened', async () => {

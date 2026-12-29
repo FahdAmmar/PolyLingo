@@ -53,6 +53,7 @@
       busy: 'Preparing…',
       text: {
         htmlSaved: 'Subtitles saved as HTML',
+        noFont: 'Saved without the chosen font',
         srtSaved: 'Subtitles saved as SRT',
         pdfOpened: 'PDF preview opened — choose “Save as PDF”',
         notReady: 'The subtitles are not loaded yet',
@@ -81,6 +82,7 @@
       busy: 'جارٍ التجهيز…',
       text: {
         htmlSaved: 'تم حفظ الترجمة بصيغة HTML',
+        noFont: 'حُفظ دون الخط المختار',
         srtSaved: 'تم حفظ الترجمة بصيغة SRT',
         pdfOpened: 'فُتحت معاينة PDF — اختر «حفظ كـ PDF»',
         notReady: 'الترجمة لم تُحمَّل بعد',
@@ -103,11 +105,11 @@
   background: rgba(18,21,32,.92); font: 700 13px system-ui, "Segoe UI", Tahoma, sans-serif;
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
-.ex-btn:hover:not(:disabled) { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
+.ex-btn:hover:not(:disabled) { background: rgb(var(--pl-rgb,45 212 191) / .22); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
 .ex-btn:active:not(:disabled) { transform: scale(.95); }
-.ex-btn:focus-visible, .ex-opt input:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.ex-btn:focus-visible, .ex-opt input:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
 .ex-btn:disabled { opacity: .45; cursor: default; }
-.ex-btn[aria-expanded="true"] { background: rgba(45,212,191,.34); border-color: #2dd4bf; color: #99f6e4; }
+.ex-btn[aria-expanded="true"] { background: rgb(var(--pl-rgb,45 212 191) / .34); border-color: var(--pl-accent,#2dd4bf); color: var(--pl-pale,#99f6e4); }
 .ex-btn svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ex-pop {
   position: absolute; top: calc(100% + .45rem); inset-inline-end: 0; z-index: 60; box-sizing: border-box; width: 18rem;
@@ -121,7 +123,7 @@
 .ex-legend { padding: 0; margin-bottom: .2rem; font-size: 12px; color: #aab2c5; }
 .ex-opt { display: flex; gap: .55rem; align-items: center; min-height: 30px; padding: 0 .3rem; border-radius: .45rem; cursor: pointer; }
 .ex-opt:hover { background: rgba(255,255,255,.07); }
-.ex-opt input { margin: 0; width: 16px; height: 16px; flex: none; accent-color: #2dd4bf; cursor: pointer; }
+.ex-opt input { margin: 0; width: 16px; height: 16px; flex: none; accent-color: var(--pl-accent,#2dd4bf); cursor: pointer; }
 .ex-opt[data-disabled] { opacity: .45; cursor: default; }
 .ex-opt[data-disabled]:hover { background: none; }
 .ex-opt[data-disabled] input { cursor: default; }
@@ -133,12 +135,12 @@
   background: rgba(255,255,255,.08); font: 700 13px system-ui, "Segoe UI", Tahoma, sans-serif;
 }
 .ex-text-btn:hover:not(:disabled) { background: rgba(255,255,255,.16); }
-.ex-text-btn:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.ex-text-btn:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
 .ex-text-btn:disabled { opacity: .5; cursor: default; }
 /* SRT is the third action: it always takes a full row of its own, under HTML and PDF, in every language. */
 .ex-srt { flex: 1 1 100%; }
-.ex-primary { background: #2dd4bf; border-color: #2dd4bf; color: #04211c; }
-.ex-primary:hover:not(:disabled) { background: #5eead4; border-color: #5eead4; }
+.ex-primary { background: var(--pl-accent,#2dd4bf); border-color: var(--pl-accent,#2dd4bf); color: var(--pl-ink,#04211c); }
+.ex-primary:hover:not(:disabled) { background: var(--pl-soft,#5eead4); border-color: var(--pl-soft,#5eead4); }
 .ex-hint { margin: 0; font-size: 12px; line-height: 1.45; color: #aab2c5; }
 .toolbar:has(.ex-pop:not([hidden])) { opacity: 1 !important; pointer-events: auto !important; }
 /* Focus reading hides most toolbar buttons because the dock repeats them; exporting is not in the dock. */

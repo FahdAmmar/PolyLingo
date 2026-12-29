@@ -2,6 +2,28 @@
 
 Dates are the build dates. Feature tags such as “PolyLingo 0.6” inside the code comments are the milestone in which a feature first appeared; the version below is the one that ships.
 
+## Unreleased
+
+- Export layout "By topic": each topic (YouTube chapter, else split by pauses and sentences) in full, then its translation.
+- Video popup with both subtitle lines (Document Picture-in-Picture, Chrome / Edge).
+
+## Unreleased
+
+### Added
+- **Export text style**: font, size and colour for each language in HTML and PDF exports, with a live preview under Settings → Export. Included fonts are embedded in the HTML file. `features/export-style.js`, `features/export-style-panel.js`.
+
+## [0.5.0] — 2026-12-23
+
+### Added
+- **First-language theme**: eight colours (popup and options → Appearance). The colour of the first subtitle line becomes the accent of the popup, settings, review pages, local player and on-video interface. `features/look.js`.
+- **Five theme styles**: classic, tinted, pure black, soft rounded, sharp flat.
+- **Seven bundled fonts** (OFL): Cairo, Tajawal, Noto Naskh, Lexend, Nunito, Atkinson, Merriweather; for each subtitle language and for the interface. `fonts/`.
+- **Press and hold to copy**: release after about half a second for the word, keep holding about a second for the sentence. `features/hold-copy.js`.
+
+### Notes
+- The toolbar icon keeps its original colours.
+- Not verified as an installed extension on real YouTube or in Firefox.
+
 ## [0.4.0] — 2026-12-21
 
 ### Added

@@ -166,6 +166,9 @@
    *   onOpenChange?:(open:boolean)=>void, focusToggle?:()=>void
    * }} options
    */
+  const popupText = (language) =>
+    (typeof module === 'object' && module.exports ? require('./video-popup.js') : globalThis.PolyLingoFeatures).popupText(language);
+
   function createPlayerMenu(doc, options) {
     const element = node(doc, 'div', 'pm');
     element.hidden = true;
@@ -215,10 +218,13 @@
       ui.main = node(doc, 'div', 'pm-main');
       ui.focusButton = node(doc, 'button', 'pm-focus');
       ui.focusButton.type = 'button';
+      ui.popupButton = node(doc, 'button', 'pm-focus');
+      ui.popupButton.type = 'button';
       ui.resetButton = node(doc, 'button', 'pm-wide');
       ui.resetButton.type = 'button';
       ui.main.append(
         ui.focusButton,
+        ui.popupButton,
         section('scene', scene.build().element),
         section('range', range.build().element),
         ...(preview ? [section('preview', preview.build().element)] : []),
@@ -244,6 +250,7 @@
         if (event.detail === 0) options.focusToggle?.();
       });
       ui.focusButton.addEventListener('click', () => options.onFocus());
+      ui.popupButton.addEventListener('click', () => options.onPopup?.());
       ui.resetButton.addEventListener('click', () => options.onReset());
       applyText();
       renderKeys();
@@ -299,6 +306,7 @@
       }
       ui.focusButton.textContent = focusState.label;
       ui.focusButton.title = focusState.title || focusState.label;
+      ui.popupButton.textContent = popupText(language).open;
       ui.resetButton.textContent = resetState.label;
       ui.resetButton.hidden = !resetState.visible;
       setStatus(keyState.enabled ? '' : m.disabled, false, true);
@@ -567,7 +575,7 @@
   width: 30px; height: 30px; padding: 0; display: inline-grid; place-items: center; flex: none; cursor: pointer; color: #fff;
   border-radius: .5rem; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
 }
-.pm-ic:hover, .pm-ic[aria-pressed="true"] { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
+.pm-ic:hover, .pm-ic[aria-pressed="true"] { background: rgb(var(--pl-rgb,45 212 191) / .22); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
 .pm-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pm-main { display: grid; gap: .7rem; }
 .pm-sec { display: grid; gap: .35rem; }
@@ -576,9 +584,9 @@
   width: 100%; min-height: 34px; padding: 0 .8rem; cursor: pointer; text-align: start; color: #fff;
   border-radius: .6rem; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); font: 600 13px system-ui, "Segoe UI", Tahoma, sans-serif;
 }
-.pm-wide:hover { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
-.pm-focus { background: #2dd4bf; border-color: #2dd4bf; color: #04211c; font-weight: 700; }
-.pm-focus:hover { background: #5eead4; border-color: #5eead4; }
+.pm-wide:hover { background: rgb(var(--pl-rgb,45 212 191) / .22); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
+.pm-focus { background: var(--pl-accent,#2dd4bf); border-color: var(--pl-accent,#2dd4bf); color: var(--pl-ink,#04211c); font-weight: 700; }
+.pm-focus:hover { background: var(--pl-soft,#5eead4); border-color: var(--pl-soft,#5eead4); }
 .pm .rl, .pm .ex { display: flex; flex-wrap: wrap; gap: .25rem; }
 .pm .rl-pop, .pm .ex-pop { position: static; flex: 1 0 100%; width: auto; margin-top: .35rem; box-shadow: none; background: rgba(255,255,255,.05); }
 .pm-keys, .pm-keys-view { display: grid; gap: .3rem; }
@@ -589,13 +597,13 @@
   min-width: 2.6rem; height: 28px; padding: 0 .5rem; cursor: pointer; color: #fff; border-radius: .45rem;
   border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); font: 700 12px ui-monospace, Consolas, monospace;
 }
-.pm-chip:hover { border-color: rgba(45,212,191,.7); }
+.pm-chip:hover { border-color: rgb(var(--pl-rgb,45 212 191) / .7); }
 .pm-chip[data-none] { color: #aab2c5; font-weight: 500; }
-.pm-chip[data-capturing] { background: #2dd4bf; border-color: #2dd4bf; color: #04211c; }
+.pm-chip[data-capturing] { background: var(--pl-accent,#2dd4bf); border-color: var(--pl-accent,#2dd4bf); color: var(--pl-ink,#04211c); }
 .pm-undo { width: 28px; height: 28px; }
-.pm-status { min-height: 1.2em; margin: 0; font-size: 12px; color: #99f6e4; }
+.pm-status { min-height: 1.2em; margin: 0; font-size: 12px; color: var(--pl-pale,#99f6e4); }
 .pm-status[data-error] { color: #fca5a5; }
-.pm :focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.pm :focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
 .pm-body[dir="rtl"] .pm-focus, .pm-body[dir="rtl"] .pm-wide { text-align: right; }
 .fab {
   position: absolute; top: 1rem; inset-inline-end: 1rem; z-index: 50; width: 34px; height: 34px; padding: 0; display: grid; place-items: center;
@@ -603,12 +611,12 @@
   transition: opacity 160ms ease;
 }
 .fab[hidden] { display: none; }
-.fab[aria-expanded="true"] { color: #2dd4bf; border-color: rgba(45,212,191,.6); }
+.fab[aria-expanded="true"] { color: var(--pl-accent,#2dd4bf); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
 .fab svg { width: 100%; height: 100%; }
 :host-context(.html5-video-player.ytp-autohide) .fab:not([aria-expanded="true"]) { opacity: 0; pointer-events: none; }
 .badge {
   position: absolute; top: 1rem; inset-inline-end: 1rem; z-index: 50; display: flex; align-items: center; gap: .4rem; height: 30px;
-  padding: 0 .3rem 0 .6rem; color: #99f6e4; pointer-events: auto; border-radius: 999px; border: 1px solid rgba(45,212,191,.6);
+  padding: 0 .3rem 0 .6rem; color: var(--pl-pale,#99f6e4); pointer-events: auto; border-radius: 999px; border: 1px solid rgb(var(--pl-rgb,45 212 191) / .6);
   background: rgba(18,21,32,.92); font: 700 12px system-ui, "Segoe UI", Tahoma, sans-serif; font-variant-numeric: tabular-nums;
 }
 .badge[hidden] { display: none; }
@@ -617,7 +625,7 @@
 .badge-x { width: 22px; height: 22px; padding: 0; display: grid; place-items: center; cursor: pointer; color: inherit; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); }
 .badge-x:hover { background: rgba(251,113,133,.35); color: #fff; }
 .badge-x svg { width: 12px; height: 12px; }
-.badge :focus-visible, .fab:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.badge :focus-visible, .fab:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
 :host([data-focus]) .pm, :host([data-focus]) .fab, :host([data-focus]) .badge { display: none; }
 @media (prefers-reduced-motion: reduce) { .fab { transition: none; } }
 `;

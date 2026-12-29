@@ -11,7 +11,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
 // parks it in session storage (memory only, cleared when the browser closes) and opens the extension's
 // preview page, which prints it. The preview page deletes the record as soon as it has read it, and
 // anything left behind is swept on the next export. The same validator runs on both sides of the message.
-importScripts('features/scene-timeline.js', 'features/export-doc.js', 'features/lookup-service.js', 'features/stats.js', 'features/srs.js', 'features/vocab-tools.js', 'features/review-reminder.js');
+importScripts('features/scene-timeline.js', 'features/export-style.js', 'features/export-doc.js', 'features/lookup-service.js', 'features/stats.js', 'features/srs.js', 'features/vocab-tools.js', 'features/review-reminder.js');
 
 const EXPORT_KEY_PREFIX = 'polylingo.export.';
 const EXPORT_TTL_MS = 30 * 60 * 1000;
@@ -151,4 +151,27 @@ chrome.runtime.onStartup.addListener(() => {
 });
 chrome.runtime.onInstalled.addListener(() => {
   reminder.schedule().catch(() => {});
+});
+
+// [PolyLingo 0.5] Bundled fonts for the content script: the files are read here, so no web-accessible resource is needed.
+async function readFont(id) {
+  const index = await (await fetch(chrome.runtime.getURL('fonts/index.json'))).json();
+  if (!Object.hasOwn(index, id)) return { ok: false };
+  const faces = await Promise.all(index[id].map(async ({ file, ...face }) => {
+    const bytes = new Uint8Array(await (await fetch(chrome.runtime.getURL(`fonts/${file}`))).arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { ...face, data: btoa(binary) };
+  }));
+  return { ok: true, faces };
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (typeof message !== 'object' || message === null || message.type !== 'polylingo/font') return false;
+  if (!isExportSender(sender)) {
+    sendResponse({ ok: false });
+    return false;
+  }
+  readFont(message.id).then(sendResponse, () => sendResponse({ ok: false }));
+  return true;
 });

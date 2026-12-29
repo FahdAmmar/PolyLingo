@@ -20,7 +20,7 @@
 .wordcard .def p{margin:3px 0;font-size:14px}
 .side{display:grid;gap:10px;max-height:78vh;grid-template-rows:auto minmax(0,1fr)}
 .list{overflow:auto;display:grid;gap:4px;align-content:start;padding-inline-end:4px}
-.scene{display:grid;gap:2px;text-align:start;font:inherit;color:var(--text);background:transparent;border:1px solid transparent;border-radius:10px;padding:8px 10px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 64px}
+.scene{display:grid;gap:2px;text-align:start;font:inherit;color:var(--text);background:transparent;border:1px solid transparent;border-radius:var(--r-ctl,10px);padding:8px 10px;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 64px}
 .scene:hover{background:var(--surface)}
 .scene[aria-current=true]{background:var(--surface-2);border-color:var(--accent)}
 .scene time{font-size:11px;color:var(--muted)}

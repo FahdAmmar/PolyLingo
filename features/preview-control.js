@@ -83,7 +83,7 @@
   const CSS = `
 .pv { display: grid; gap: .4rem; }
 .pv-run { width: 100%; min-height: 34px; padding: 0 .8rem; cursor: pointer; text-align: start; color: #fff; border-radius: .6rem; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06); font: 600 13px system-ui, "Segoe UI", Tahoma, sans-serif; }
-.pv-run:hover:not(:disabled) { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
+.pv-run:hover:not(:disabled) { background: rgb(var(--pl-rgb,45 212 191) / .22); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
 .pv-run:disabled, .pv-all:disabled, .pv-item button:disabled { opacity: .5; cursor: default; }
 .pv-hint, .pv-foot, .pv-status, .pv-sum, .pv-sub { margin: 0; font: 400 12px/1.5 system-ui, "Segoe UI", Tahoma, sans-serif; color: #c6ccdb; }
 .pv-sum { color: #fff; font-weight: 600; }
@@ -91,7 +91,7 @@
 .pv-status[data-error] { color: #fca5a5; }
 .pv-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,.12); }
 .pv-bar > span { display: block; height: 100%; }
-.pv-bar .k { background: #94a3b8; } .pv-bar .l { background: #f59e0b; } .pv-bar .n { background: #2dd4bf; }
+.pv-bar .k { background: #94a3b8; } .pv-bar .l { background: #f59e0b; } .pv-bar .n { background: var(--pl-accent,#2dd4bf); }
 .pv-legend { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin: 0; padding: 0; list-style: none; font: 400 11px system-ui, "Segoe UI", Tahoma, sans-serif; color: #c6ccdb; }
 .pv-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: .3rem; }
 .pv-list { display: grid; gap: .2rem; margin: 0; padding: 0; list-style: none; }
@@ -99,9 +99,9 @@
 .pv-w { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 13px system-ui, "Segoe UI", Tahoma, sans-serif; color: #fff; }
 .pv-n { flex: none; font: 400 11px system-ui, sans-serif; color: #9aa3b8; }
 .pv-item button { flex: none; width: 26px; height: 26px; padding: 0; cursor: pointer; color: #fff; border-radius: .4rem; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); font: 700 14px/1 system-ui, sans-serif; }
-.pv-item button:hover:not(:disabled) { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
-.pv-all { min-height: 32px; padding: 0 .8rem; cursor: pointer; color: #04211c; border-radius: .6rem; border: 1px solid #2dd4bf; background: #2dd4bf; font: 700 13px system-ui, "Segoe UI", Tahoma, sans-serif; }
-.pv-all:hover:not(:disabled) { background: #5eead4; border-color: #5eead4; }
+.pv-item button:hover:not(:disabled) { background: rgb(var(--pl-rgb,45 212 191) / .22); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
+.pv-all { min-height: 32px; padding: 0 .8rem; cursor: pointer; color: var(--pl-ink,#04211c); border-radius: .6rem; border: 1px solid var(--pl-accent,#2dd4bf); background: var(--pl-accent,#2dd4bf); font: 700 13px system-ui, "Segoe UI", Tahoma, sans-serif; }
+.pv-all:hover:not(:disabled) { background: var(--pl-soft,#5eead4); border-color: var(--pl-soft,#5eead4); }
 @media (prefers-reduced-motion: no-preference) { .pv-bar > span { transition: width 200ms ease-out; } }
 `;
 
@@ -130,7 +130,7 @@
     bar.append(segments.known, segments.learning, segments.fresh);
     const legend = createNode(doc, 'ul', 'pv-legend');
     const legendItems = {};
-    for (const [key, colour] of [['known', '#94a3b8'], ['learning', '#f59e0b'], ['fresh', '#2dd4bf']]) {
+    for (const [key, colour] of [['known', '#94a3b8'], ['learning', '#f59e0b'], ['fresh', 'var(--pl-accent,#2dd4bf)']]) {
       const item = createNode(doc, 'li');
       const dot = createNode(doc, 'i');
       dot.style.background = colour;

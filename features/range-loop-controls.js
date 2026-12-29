@@ -117,11 +117,11 @@
   background: rgba(18,21,32,.92); font: 700 13px system-ui, "Segoe UI", Tahoma, sans-serif;
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
-.rl-btn:hover { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
+.rl-btn:hover { background: rgb(var(--pl-rgb,45 212 191) / .22); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
 .rl-btn:active { transform: scale(.93); }
-.rl-btn:focus-visible, .rl-input:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
-.rl-btn[data-set] { border-color: rgba(45,212,191,.55); }
-.rl-btn[aria-pressed="true"] { background: rgba(45,212,191,.34); border-color: #2dd4bf; color: #99f6e4; }
+.rl-btn:focus-visible, .rl-input:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
+.rl-btn[data-set] { border-color: rgb(var(--pl-rgb,45 212 191) / .55); }
+.rl-btn[aria-pressed="true"] { background: rgb(var(--pl-rgb,45 212 191) / .34); border-color: var(--pl-accent,#2dd4bf); color: var(--pl-pale,#99f6e4); }
 .rl-btn svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rl-time, .rl-count { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 12px; white-space: nowrap; }
 .rl-pop {
@@ -144,8 +144,8 @@
 .rl-err { min-height: 1.1em; margin: 0; font-size: 12px; color: #fca5a5; }
 .rl-actions { display: flex; gap: .4rem; justify-content: flex-end; }
 .rl-text-btn { padding: 0 .8rem; }
-.rl-primary { background: #2dd4bf; border-color: #2dd4bf; color: #04211c; }
-.rl-primary:hover { background: #5eead4; border-color: #5eead4; }
+.rl-primary { background: var(--pl-accent,#2dd4bf); border-color: var(--pl-accent,#2dd4bf); color: var(--pl-ink,#04211c); }
+.rl-primary:hover { background: var(--pl-soft,#5eead4); border-color: var(--pl-soft,#5eead4); }
 .toolbar:has(.rl-pop:not([hidden])) { opacity: 1 !important; pointer-events: auto !important; }
 /* Focus reading hides the toolbar because the dock repeats its buttons. Nothing in the dock sets a range, so that group stays. */
 :host([data-focus]) .toolbar { display: flex; }

@@ -69,6 +69,16 @@
     byId('bar').hidden = false;
   }
 
+  /** Bundled fonts come from fonts.css on this page; ask for them up front so the printout uses them. */
+  async function loadChosenFonts(doc) {
+    const sample = doc.rows.slice(0, 50).map((row) => row.primary + row.secondary).join('');
+    const loads = PL.exportStyleFontIds(doc.style, doc.mode).map((id) => document.fonts.load(`1em ${PL.exportFontFamily(id)}`, sample));
+    // A font that fails to load must not block printing: the fallback font is used.
+    (await Promise.allSettled(loads))
+      .filter((result) => result.status === 'rejected')
+      .forEach((result) => console.warn('[PolyLingo] font did not load', result.reason));
+  }
+
   async function main() {
     const fallback = navigator.language.toLowerCase().startsWith('ar') ? 'ar' : 'en';
     let doc;
@@ -83,6 +93,7 @@
       return;
     }
     render(doc);
+    await loadChosenFonts(doc);
     // Let layout and fonts settle, then open the print dialog once. The button prints again.
     await document.fonts.ready;
     requestAnimationFrame(() => setTimeout(() => window.print(), 150));

@@ -35,7 +35,7 @@
 
   /** Rules for the marks in the overlay. Colour is never the only cue: new words are underlined, learning ones tinted. */
   const KNOWN_WORDS_CSS = `
-.w[data-k="new"] { text-decoration: underline dotted rgba(45, 212, 191, .95); text-decoration-thickness: .09em; text-underline-offset: .2em; }
+.w[data-k="new"] { text-decoration: underline dotted rgb(var(--pl-rgb,45 212 191) / .95); text-decoration-thickness: .09em; text-underline-offset: .2em; }
 .w[data-k="learning"] { background: rgba(245, 158, 11, .32); box-shadow: 0 .09em 0 #f59e0b; }
 `;
 

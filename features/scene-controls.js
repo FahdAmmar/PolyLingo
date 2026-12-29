@@ -47,9 +47,9 @@
   background: rgba(18,21,32,.92);
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
-.sc-btn:hover { background: rgba(45,212,191,.22); border-color: rgba(45,212,191,.6); }
+.sc-btn:hover { background: rgb(var(--pl-rgb,45 212 191) / .22); border-color: rgb(var(--pl-rgb,45 212 191) / .6); }
 .sc-btn:active { transform: scale(.93); }
-.sc-btn:focus-visible { outline: 2px solid #2dd4bf; outline-offset: 2px; }
+.sc-btn:focus-visible { outline: 2px solid var(--pl-accent,#2dd4bf); outline-offset: 2px; }
 .sc-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .sc-btn svg [data-fill] { fill: currentColor; }
 @media (prefers-reduced-motion: reduce) { .sc-btn { transition: none; } }
